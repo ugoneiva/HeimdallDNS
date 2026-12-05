@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'qrcode'
-import { LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { ArrowUpCircle, LogOut, Monitor, Moon, Sun } from 'lucide-react'
 import { api } from '../api'
 import type { Status } from '../types'
 import { setTheme, useTheme } from '../lib/theme'
@@ -18,6 +18,7 @@ import { AuditTab } from './ActiveDirectory'
 import { roleLabel, useAuth, useCan } from '../lib/auth'
 import { LangPicker } from '../components/LangPicker'
 import { AboutLine } from '../components/About'
+import { openUpdate } from '../components/Update'
 import { PasskeysCard, RecoveryCodes, RecoveryStatus, SessionsCard } from './Account'
 import { ReportsCard } from './Reports'
 import { t } from '../lib/i18n'
@@ -87,6 +88,13 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
           <p className="text-xs text-muted">{t('Carregando…')}</p>
         )}
               {s && <AboutLine version={s.version} className="mt-4 text-[11px] text-muted" />}
+        {s && admin && (
+          <div className="mt-3">
+            <Button size="sm" icon={<ArrowUpCircle className="size-3.5" />} onClick={openUpdate}>
+              {s.update?.available ? t('Atualizar para {v}', { v: s.update.latest ?? '' }) : t('Atualizações…')}
+            </Button>
+          </div>
+        )}
       </Card>
 
       {admin && (

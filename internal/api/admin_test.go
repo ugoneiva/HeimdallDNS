@@ -8,11 +8,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"github.com/ugoneiva/HeimdallDNS/internal/cache"
 	"github.com/ugoneiva/HeimdallDNS/internal/forward"
 	"github.com/ugoneiva/HeimdallDNS/internal/server"
+	"github.com/ugoneiva/HeimdallDNS/internal/updates"
 	"github.com/ugoneiva/HeimdallDNS/internal/upstream"
 )
 
@@ -293,5 +297,64 @@ func TestProtectionAPI(t *testing.T) {
 	}
 	if got := p.api.Server.Protection(); !got.CNAMECheck || got.BlockICloudRelay {
 		t.Errorf("reset não voltou ao arquivo: %+v", got)
+	}
+}
+
+func TestUpdateAPI(t *testing.T) {
+	dnsDeps := withDNS(t)
+	updDir := t.TempDir()
+	supported := true
+	var srvURL string
+	p := newPanelWith(t, func(d *Deps) {
+		dnsDeps(d)
+		d.Version = "0.2.0"
+		d.UpdateDir = updDir
+		d.UpdateSupported = func() (bool, string) {
+			if supported {
+				return true, ""
+			}
+			return false, "instalação por Docker"
+		}
+		rel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"tag_name":"v0.2.1","html_url":"https://x/rel"}`))
+		}))
+		t.Cleanup(rel.Close)
+		srvURL = rel.URL
+		d.Updates = updates.New(updates.Options{URL: srvURL, Current: "0.2.0"})
+	})
+	login(t, p)
+	_, out := p.do(t, "GET", "/api/update", "")
+	if out["supported"] != true || out["job"].(map[string]any)["state"] != "idle" {
+		t.Fatalf("GET = %v", out)
+	}
+	if r, out := p.do(t, "POST", "/api/update/check", ""); r.StatusCode != 200 || out["available"] != true {
+		t.Fatalf("check = %v", out)
+	}
+	r, out := p.do(t, "POST", "/api/update/start", "")
+	if r.StatusCode != http.StatusAccepted || out["to"] != "0.2.1" {
+		t.Fatalf("start = %d %v", r.StatusCode, out)
+	}
+	req, err := os.ReadFile(filepath.Join(p.api.DataDir, "update-request"))
+	if err != nil || !strings.HasPrefix(string(req), "admin") {
+		t.Errorf("pedido = %q %v", req, err)
+	}
+	if r, _ := p.do(t, "POST", "/api/update/start", ""); r.StatusCode != http.StatusConflict {
+		t.Error("segundo pedido com o primeiro pendente deveria dar 409")
+	}
+	// Log e estado gravados pelo executor (simulados).
+	os.WriteFile(filepath.Join(updDir, "update.log"), []byte("[10:00:00] linha 1\n"), 0o644)
+	os.WriteFile(filepath.Join(updDir, "status.json"), []byte(`{"state":"running","from":"0.2.0","to":"0.2.1"}`), 0o644)
+	_, out = p.do(t, "GET", "/api/update?offset=0", "")
+	if out["log"] != "[10:00:00] linha 1\n" || out["job"].(map[string]any)["state"] != "running" || out["pending_since"] == nil {
+		t.Errorf("GET com log = %v", out)
+	}
+	off := out["offset"].(float64)
+	_, out = p.do(t, "GET", "/api/update?offset="+strconv.Itoa(int(off)), "")
+	if out["log"] != "" || out["reset"] != false {
+		t.Errorf("leitura incremental = %v", out)
+	}
+	supported = false
+	if r, out := p.do(t, "POST", "/api/update/start", ""); r.StatusCode != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "Docker") {
+		t.Errorf("sem suporte = %d %v", r.StatusCode, out)
 	}
 }

@@ -95,6 +95,8 @@ func main() {
 	switch {
 	case len(os.Args) > 1 && os.Args[1] == "console":
 		err = runConsole(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "update-apply":
+		err = runUpdateApply(os.Args[2:])
 	case len(os.Args) > 1 && isCommand(os.Args[1]):
 		err = runCLI(os.Args[1], os.Args[2:])
 	default:

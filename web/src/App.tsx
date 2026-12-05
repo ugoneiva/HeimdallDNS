@@ -11,6 +11,7 @@ import { Logo } from './components/Logo'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { HornIcon, RuneBand } from './components/art'
 import { AboutLine } from './components/About'
+import { UpdateDot, UpdateModal } from './components/Update'
 import { HABanner } from './components/HABanner'
 import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
@@ -174,8 +175,12 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
             )
           })}
         </nav>
-        <AboutLine version={version} className="absolute right-5 bottom-4 left-5 hidden text-[11px] leading-relaxed text-muted lg:block" />
+        <div className="absolute right-5 bottom-4 left-5 hidden lg:block">
+          <UpdateDot />
+          <AboutLine version={version} className="text-[11px] leading-relaxed text-muted" />
+        </div>
       </aside>
+      {isAdmin && <UpdateModal />}
 
       <main className="relative min-w-0">
         <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-64" aria-hidden />

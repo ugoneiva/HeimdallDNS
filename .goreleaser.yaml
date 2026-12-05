@@ -76,6 +76,15 @@ nfpms:
       - src: deploy/heimdalldns.service
         dst: /usr/lib/systemd/system/heimdalldns.service
         file_info: {mode: 0644}
+      - src: deploy/heimdalldns-update.service
+        dst: /usr/lib/systemd/system/heimdalldns-update.service
+        file_info: {mode: 0644}
+      - src: deploy/heimdalldns-update.path
+        dst: /usr/lib/systemd/system/heimdalldns-update.path
+        file_info: {mode: 0644}
+      - dst: /var/lib/heimdalldns-update
+        type: dir
+        file_info: {mode: 0755}
       - src: heimdalldns.example.yaml
         dst: /usr/share/doc/heimdalldns/heimdalldns.example.yaml
       - src: README.md

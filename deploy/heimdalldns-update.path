@@ -1,0 +1,10 @@
+[Unit]
+Description=HeimdallDNS — vigia os pedidos de atualização do painel
+
+[Path]
+# Com DynamicUser, a pasta de dados real fica em /var/lib/private.
+PathModified=/var/lib/private/heimdalldns/update-request
+Unit=heimdalldns-update.service
+
+[Install]
+WantedBy=multi-user.target

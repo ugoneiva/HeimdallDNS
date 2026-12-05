@@ -64,9 +64,12 @@ type Deps struct {
 	Reports   *report.Scheduler  // relatório periódico em PDF
 	Certs     *certs.Manager     // certificado HTTPS pelo Let's Encrypt
 	Updates   *updates.Checker   // aviso de versão nova (nil = desligado)
-	DNSTLS    bool               // DoT ou DoH configurados
-	Audit     AuditExporter      // operações administrativas para o SIEM (opcional)
-	Encrypted Encrypted
+	// Atualização pelo painel (vazios = os caminhos do pacote; os testes trocam).
+	UpdateDir       string
+	UpdateSupported func() (bool, string)
+	DNSTLS          bool          // DoT ou DoH configurados
+	Audit           AuditExporter // operações administrativas para o SIEM (opcional)
+	Encrypted       Encrypted
 	// Backup e restauração (DataDir vazio = sem as rotas).
 	DataDir    string
 	ConfigPath string
@@ -145,6 +148,7 @@ func build(d Deps) (*api, http.Handler) {
 	a.localRoutes(api)
 	a.forwardRoutes(api)
 	a.protectionRoutes(api)
+	a.updateRoutes(api)
 	a.notifyRoutes(api)
 	a.reportRoutes(api)
 	a.certRoutes(api)

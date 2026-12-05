@@ -10,7 +10,9 @@ import { api, qs } from '../api'
 import type { Ranked, Second, Status, Summary, Timeseries } from '../types'
 import { useSSE } from '../lib/sse'
 import { fmtCompact, fmtInt, fmtMs, fmtPct } from '../lib/format'
-import { Card, Segmented, StatusBadge, cx } from '../components/ui'
+import { Button, Card, Segmented, StatusBadge, cx } from '../components/ui'
+import { openUpdate, useUpdateInfo } from '../components/Update'
+import { useCan } from '../lib/auth'
 import { LiveTrafficChart, RankList, TrafficHistoryChart } from '../components/charts'
 import { SeverityBadge, useSecuritySummary } from './Security'
 import { t } from '../lib/i18n'
@@ -165,8 +167,8 @@ function SecurityStrip({ onOpen }: { onOpen: () => void }) {
 
 /** Aviso discreto de versão nova (consulta feita pelo servidor a cada 12 h). */
 function UpdateBanner() {
-  const st = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('/api/status'), refetchInterval: 60_000 })
-  const u = st.data?.update
+  const u = useUpdateInfo()
+  const isAdmin = useCan('admin')
   if (!u?.available) return null
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent bg-accent-soft px-4 py-2.5 text-sm text-ink">
@@ -178,6 +180,11 @@ function UpdateBanner() {
         <a className="font-medium text-accent underline-offset-2 hover:underline" href={u.url} target="_blank" rel="noreferrer">
           {t('Ver as notas da versão')}
         </a>
+      )}
+      {isAdmin && (
+        <Button size="sm" variant="primary" className="ml-auto" onClick={openUpdate}>
+          {t('Atualizar')}
+        </Button>
       )}
     </div>
   )

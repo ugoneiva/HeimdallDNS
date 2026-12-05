@@ -3,6 +3,9 @@
 set -e
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
+	# Atualização pelo painel: o systemd vigia o pedido e chama o executor (root).
+	mkdir -p /var/lib/heimdalldns-update && chmod 0755 /var/lib/heimdalldns-update
+	systemctl enable --now heimdalldns-update.path >/dev/null 2>&1 || true
 	if systemctl is-active --quiet heimdalldns; then
 		systemctl restart heimdalldns || true
 		exit 0

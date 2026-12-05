@@ -418,6 +418,28 @@ export type ProtectionState = {
   rebind_active: boolean
 }
 
+export type UpdateJob = {
+  state: 'idle' | 'running' | 'success' | 'uptodate' | 'failed'
+  from?: string
+  to?: string
+  format?: string
+  requested_by?: string
+  started?: string
+  finished?: string
+  error?: string
+}
+
+export type UpdateState = {
+  supported: boolean
+  reason: string
+  info: UpdateInfo
+  job: UpdateJob
+  pending_since: string | null
+  log: string
+  offset: number
+  reset: boolean
+}
+
 export type UpdateInfo = {
   enabled: boolean
   current: string

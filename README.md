@@ -301,6 +301,19 @@ Os segredos (token do bot, endereço do Teams, segredo do webhook, senha do SMTP
 
 A cada 12 h o HeimdallDNS consulta a última versão publicada no GitHub do projeto (só a versão em uso vai no pedido, no `User-Agent`). Havendo uma mais nova, aparece uma faixa na visão geral com o link das notas, a linha *Atualizações* em Configurações muda e sai um aviso pelas notificações (uma vez por versão). Para desligar: `updates.check: false`.
 
+### Atualizar pelo painel
+
+Instalado pelo pacote (`.deb`, `.rpm` ou Arch), o administrador atualiza pelo próprio painel: no rodapé do menu aparece *Atualização disponível*, e a janela de atualização (também pela faixa da visão geral e por Configurações) mostra o andamento ao vivo, num terminal.
+
+Como funciona, sem dar root ao serviço:
+1. o painel só grava um pedido na pasta de dados (`update-request`);
+2. a unidade `heimdalldns-update.path` percebe e chama `heimdalldns-update.service`, que roda como root;
+3. o executor busca sozinho a última versão no GitHub do projeto, confere a assinatura Sigstore do `checksums.txt` (certificado do Fulcio emitido para o workflow de release deste repositório, na tag da versão) e o SHA-256 do pacote;
+4. só aceita versão **mais nova** que a instalada e instala pelo `apt-get`, `dnf`/`rpm` ou `pacman`, mantendo o `/etc/heimdalldns` como está;
+5. o log e o estado ficam em `/var/lib/heimdalldns-update`, que o serviço só lê.
+
+Mesmo com o HeimdallDNS comprometido, o máximo que um pedido faz é instalar a versão oficial mais nova. O DNS fica fora por alguns segundos enquanto o serviço reinicia. Em Docker, `tar.gz` ou pacotes anteriores à 0.2.1 o painel avisa e a atualização continua pelo gerenciador de pacotes ou pela imagem. Acompanhar pelo servidor: `journalctl -u heimdalldns-update -f`.
+
 ### Log no journal
 
 Rodando pelo systemd, cada linha do log leva a prioridade do syslog (`<4>` aviso, `<3>` erro), então `journalctl -u heimdalldns -p warning` mostra só avisos e erros, e as ferramentas de monitoração enxergam a gravidade certa. Fora do systemd o log continua em texto simples.

@@ -1,0 +1,15 @@
+[Unit]
+Description=HeimdallDNS — atualização pedida pelo painel
+Documentation=https://github.com/ugoneiva/HeimdallDNS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Disparada por heimdalldns-update.path quando o painel grava o pedido. Busca a
+# última versão publicada, confere a assinatura Sigstore e o SHA-256 e instala
+# o pacote pelo apt/dnf/pacman. Só aceita versão mais nova que a instalada.
+Type=oneshot
+ExecStart=/usr/bin/heimdalldns update-apply -data-dir /var/lib/heimdalldns
+TimeoutStartSec=20min
+ProtectHome=yes
+PrivateTmp=yes
