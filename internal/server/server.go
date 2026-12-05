@@ -147,6 +147,7 @@ type Server struct {
 	dohAddr  net.Addr
 
 	localTab atomic.Pointer[Local]
+	protect  atomic.Pointer[Protection] // nil = proteções desligadas
 	limiter  *rateLimiter
 
 	total, forwarded, cached, blocked, isolated, local, refused, errs atomic.Uint64
@@ -382,6 +383,9 @@ func (s *Server) handle(r *dns.Msg, ev *Event, pol *clients.Policy, trusted, lim
 		ev.Status, ev.Rule = StatusIsolated, "cliente isolado"
 		return s.blockedAnswer(r, pol.IsolateMode)
 	}
+	if m := s.signalAnswer(r, ev); m != nil {
+		return m
+	}
 
 	if m := s.localAnswer(r, ev.Name); m != nil {
 		ev.Status = StatusLocal
@@ -449,6 +453,9 @@ func (s *Server) handle(r *dns.Msg, ev *Event, pol *clients.Policy, trusted, lim
 			ev.Status = StatusStale
 			go s.resolve(key, r.CheckingDisabled)
 		}
+		if b := s.inspect(r, m, ev, pol, global, usesGlobal); b != nil {
+			return b
+		}
 		return m
 	}
 
@@ -460,6 +467,9 @@ func (s *Server) handle(r *dns.Msg, ev *Event, pol *clients.Policy, trusted, lim
 		return reply(r, dns.RcodeServerFailure)
 	}
 	ev.Status = StatusForwarded
+	if b := s.inspect(r, m, ev, pol, global, usesGlobal); b != nil {
+		return b
+	}
 	return m.Copy()
 }
 

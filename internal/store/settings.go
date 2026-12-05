@@ -249,3 +249,9 @@ func (s *Store) ReplaceLists(ls []List) error {
 	}
 	return tx.Commit()
 }
+
+// DeleteSetting apaga uma configuração (volta ao padrão do arquivo).
+func (s *Store) DeleteSetting(key string) error {
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, key)
+	return err
+}

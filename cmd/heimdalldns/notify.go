@@ -11,6 +11,7 @@ import (
 	"github.com/ugoneiva/HeimdallDNS/internal/notify"
 	"github.com/ugoneiva/HeimdallDNS/internal/security"
 	"github.com/ugoneiva/HeimdallDNS/internal/store"
+	"github.com/ugoneiva/HeimdallDNS/internal/updates"
 )
 
 // Títulos dos alertas de segurança nos avisos.
@@ -21,6 +22,7 @@ var alertTitle = map[string]string{
 	security.KindNRD:       "Domínio recém-registrado",
 	security.KindNewDevice: "Dispositivo novo na rede",
 	security.KindFlood:     "Excesso de consultas",
+	security.KindRebind:    "Tentativa de DNS rebinding",
 }
 
 func securityNotice(ev store.SecurityEvent, client, response string) notify.Event {
@@ -69,6 +71,12 @@ func upstreamNotice(up bool, servers []string) notify.Event {
 	return notify.Event{Type: notify.EventUpstream, Severity: notify.SevCritical, Title: "Nenhum upstream responde",
 		Text:   "As consultas para a internet estão falhando. Confira a conexão do servidor ou troque os upstreams no painel (DNS).",
 		Fields: [][2]string{{"Upstreams", strings.Join(servers, ", ")}}, Key: "upstream-down"}
+}
+
+func updateNotice(i updates.Info) notify.Event {
+	return notify.Event{Type: notify.EventSystem, Severity: notify.SevLow, Title: "Versão nova do HeimdallDNS: " + i.Latest,
+		Text:   "Há uma versão mais nova publicada. Leia as notas e atualize o pacote quando puder.",
+		Fields: [][2]string{{"Em uso", i.Current}, {"Nova", i.Latest}, {"Notas", i.URL}}, Key: "update|" + i.Latest}
 }
 
 func systemNotice(title string, err error, fields ...[2]string) notify.Event {

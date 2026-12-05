@@ -52,6 +52,7 @@ import (
 	"github.com/ugoneiva/HeimdallDNS/internal/server"
 	"github.com/ugoneiva/HeimdallDNS/internal/store"
 	"github.com/ugoneiva/HeimdallDNS/internal/tlsconf"
+	"github.com/ugoneiva/HeimdallDNS/internal/updates"
 	"github.com/ugoneiva/HeimdallDNS/internal/upstream"
 	"github.com/ugoneiva/HeimdallDNS/internal/webfilter"
 	"github.com/ugoneiva/HeimdallDNS/internal/webui"
@@ -159,7 +160,7 @@ func runServer() error {
 		return err
 	}
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.Log.Level)}))
+	log := slog.New(newLogHandler(os.Stderr, parseLevel(cfg.Log.Level)))
 	slog.SetDefault(log)
 	if missing {
 		log.Warn("arquivo de configuração não encontrado; usando os padrões", "arquivo", *cfgPath)
@@ -243,6 +244,23 @@ func runServer() error {
 	}
 	ups.SetOnHealth(func(up bool, servers []string) { nt.Send(upstreamNotice(up, servers)) })
 	go ups.HealthCheck(ctx, cfg.Upstream.HealthInterval)
+
+	var upd *updates.Checker
+	if cfg.Updates.Check {
+		const notifiedKey = "updates.notified"
+		upd = updates.New(updates.Options{
+			URL: cfg.Updates.URL, Current: version, Interval: cfg.Updates.Interval,
+			Logger: log.With("componente", "atualizacoes"),
+			OnNew:  func(i updates.Info) { nt.Send(updateNotice(i)) },
+			Notified: func() string {
+				var v string
+				_, _ = db.GetJSON(notifiedKey, &v)
+				return v
+			},
+			MarkNotified: func(v string) { _ = db.SetJSON(notifiedKey, v) },
+		})
+		go upd.Run(ctx)
+	}
 
 	fwRules := make([]forward.Rule, len(cfg.DNS.Conditional))
 	for i, c := range cfg.DNS.Conditional {
@@ -479,6 +497,13 @@ func runServer() error {
 	if err := api.LoadLocal(db, local, srv); err != nil {
 		log.Warn("registros locais do painel inválidos; usando só os do arquivo", "erro", err)
 	}
+	protDef := server.ProtectionFromConfig(cfg.DNS.Protection)
+	if p, err := api.LoadProtection(db, protDef); err != nil {
+		log.Warn("proteções do painel ilegíveis; usando as do arquivo", "erro", err)
+		srv.SetProtection(protDef)
+	} else {
+		srv.SetProtection(p)
+	}
 	if err := srv.Start(); err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
 			return fmt.Errorf("%w\n  a porta já está em uso: no Ubuntu/Debian/Fedora costuma ser o systemd-resolved;\n"+
@@ -536,7 +561,7 @@ func runServer() error {
 				Context: ctx, Token: token, Version: version, Started: started,
 				Server: srv, Cache: dnsCache, Upstream: ups, Filter: flt, Clients: reg,
 				Store: db, Log: qlog, Security: sec, NRD: nrdCheck, UI: webui.FS(), Secure: tls, DHCP: dhcpSrv,
-				HA: haDeps, AD: adClient, Audit: auditExp, WebFilter: wf, Forward: fwd, Notify: nt, Reports: reports, Certs: cm,
+				HA: haDeps, AD: adClient, Audit: auditExp, WebFilter: wf, Forward: fwd, Notify: nt, Reports: reports, Certs: cm, Updates: upd,
 				DNSTLS: len(cfg.DNS.DoTListen) > 0 || cfg.DNS.DoHListen != "",
 				ADLogin: api.ADLogin{Enabled: cfg.AD.Login.Enabled, AdminGroups: cfg.AD.Login.AdminGroups,
 					OperatorGroups: cfg.AD.Login.OperatorGroups, ViewerGroups: cfg.AD.Login.ViewerGroups, RequireMFA: cfg.AD.Login.RequireMFA},
@@ -546,9 +571,10 @@ func runServer() error {
 				},
 				DataDir: cfg.DataDir, ConfigPath: configPath, BackupDir: backupDir, BackupKeep: cfg.Backup.Keep,
 				BackupAuto: cfg.Backup.Interval > 0, Restart: restart,
-				LocalConfig:    local,
-				UpstreamConfig: upstream.Options{Servers: cfg.Upstream.Servers, Bootstrap: cfg.Upstream.Bootstrap, Mode: cfg.Upstream.Mode},
-				Logger:         log.With("componente", "api"),
+				LocalConfig:      local,
+				UpstreamConfig:   upstream.Options{Servers: cfg.Upstream.Servers, Bootstrap: cfg.Upstream.Bootstrap, Mode: cfg.Upstream.Mode},
+				ProtectionConfig: protDef,
+				Logger:           log.With("componente", "api"),
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -676,7 +702,7 @@ func runConsole(args []string) error {
 	key := fs.String("tls-key", "", "chave do certificado")
 	_ = fs.Parse(args)
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	log := slog.New(newLogHandler(os.Stderr, slog.LevelInfo))
 	slog.SetDefault(log)
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return err
@@ -780,6 +806,12 @@ func newHA(ctx context.Context, cfg *config.Config, db *store.Store, flt *filter
 			if _, err = db.GetJSON(api.ForwardKey, &snap.Forward); err != nil {
 				return snap, err
 			}
+			var prot server.Protection
+			if ok, err := db.GetJSON(api.ProtectionKey, &prot); err != nil {
+				return snap, err
+			} else if ok {
+				snap.Protection = &prot
+			}
 			snap.Notify = nt.Settings()
 			snap.WebFilter = wf.Settings()
 			if snap.Users, err = db.Users(); err != nil {
@@ -804,7 +836,7 @@ func newHA(ctx context.Context, cfg *config.Config, db *store.Store, flt *filter
 		}, log)
 		log.Info("nó principal: réplicas sincronizam em /api/sync/snapshot")
 	case ha.RoleReplica:
-		var lastLists, lastRules, lastLocal, lastUps, lastUsers, lastTokens, lastGroups, lastWeb, lastFwd, lastNotify string
+		var lastLists, lastRules, lastLocal, lastUps, lastUsers, lastTokens, lastGroups, lastWeb, lastFwd, lastNotify, lastProt string
 		r, err := ha.NewReplica(ha.ReplicaOptions{
 			PrimaryURL: cfg.HA.PrimaryURL, Token: cfg.HA.SyncToken, InsecureTLS: cfg.HA.InsecureTLS, Logger: log,
 			Apply: func(s ha.Snapshot) error {
@@ -860,6 +892,20 @@ func newHA(ctx context.Context, cfg *config.Config, db *store.Store, flt *filter
 						return err
 					}
 					lastNotify = string(b)
+				}
+				if b, _ := json.Marshal(s.Protection); string(b) != lastProt {
+					if s.Protection != nil {
+						if err := db.SetJSON(api.ProtectionKey, s.Protection); err != nil {
+							return err
+						}
+						srv.SetProtection(*s.Protection)
+					} else {
+						if err := db.DeleteSetting(api.ProtectionKey); err != nil {
+							return err
+						}
+						srv.SetProtection(server.ProtectionFromConfig(cfg.DNS.Protection))
+					}
+					lastProt = string(b)
 				}
 				if b, _ := json.Marshal(s.Forward); string(b) != lastFwd {
 					if err := db.SetJSON(api.ForwardKey, s.Forward); err != nil {

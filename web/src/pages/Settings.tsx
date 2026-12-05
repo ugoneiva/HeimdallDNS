@@ -63,6 +63,18 @@ export function Settings({ onLogout }: { onLogout: () => void }) {
                 [t('Acerto do cache'), fmtPct(hit)],
                 [t('Dispositivos conhecidos'), fmtInt(s.clients)],
                 [t('Histórico descartado'), s.history ? fmtInt(s.history.dropped_rows) + ' linhas' : '—'],
+                [
+                  t('Atualizações'),
+                  !s.update?.enabled
+                    ? t('consulta desligada')
+                    : s.update.available
+                      ? t('versão nova: {v}', { v: s.update.latest ?? '' })
+                      : s.update.error
+                        ? t('não foi possível consultar')
+                        : s.update.checked_at
+                          ? t('em dia')
+                          : t('ainda não consultado'),
+                ],
               ] as const
             ).map(([k, v]) => (
               <div key={k}>

@@ -259,3 +259,39 @@ func TestConditionalForwardAPI(t *testing.T) {
 		t.Error("regra inválida não pode derrubar as que valem")
 	}
 }
+
+func TestProtectionAPI(t *testing.T) {
+	dnsDeps := withDNS(t)
+	def := server.Protection{CNAMECheck: true, Rebind: true, FirefoxCanary: true, RebindAllow: []string{"plex.direct"}}
+	p := newPanelWith(t, func(d *Deps) {
+		dnsDeps(d)
+		d.ProtectionConfig = def
+		d.Server.SetProtection(def)
+	})
+	login(t, p)
+	_, out := p.do(t, "GET", "/api/dns/protection", "")
+	if out["custom"] != false || out["rebind_active"] != true {
+		t.Fatalf("GET = %v", out)
+	}
+	body := `{"cname_check":false,"rebind":true,"rebind_allow":["*.Plex.Direct.","minhacasa.duckdns.org"],"firefox_canary":true,"block_icloud_relay":true}`
+	r, out := p.do(t, "PUT", "/api/dns/protection", body)
+	if r.StatusCode != 200 || out["custom"] != true {
+		t.Fatalf("PUT = %d %v", r.StatusCode, out)
+	}
+	st := out["settings"].(map[string]any)
+	if st["cname_check"] != false || st["block_icloud_relay"] != true || len(st["rebind_allow"].([]any)) != 2 {
+		t.Errorf("salvo = %v", st)
+	}
+	if got := p.api.Server.Protection(); got.CNAMECheck || !got.BlockICloudRelay || got.RebindAllow[0] != "plex.direct" {
+		t.Errorf("servidor não aplicou: %+v", got)
+	}
+	if r, _ := p.do(t, "PUT", "/api/dns/protection", `{"rebind_allow":["http://x.com/"]}`); r.StatusCode != 400 {
+		t.Errorf("exceção inválida aceita")
+	}
+	if r, out := p.do(t, "DELETE", "/api/dns/protection", ""); r.StatusCode != 200 || out["custom"] != false {
+		t.Errorf("reset = %v", out)
+	}
+	if got := p.api.Server.Protection(); !got.CNAMECheck || got.BlockICloudRelay {
+		t.Errorf("reset não voltou ao arquivo: %+v", got)
+	}
+}

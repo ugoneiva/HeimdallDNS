@@ -89,6 +89,7 @@ export const kindLabel: Record<string, string> = {
   nrd: t('Domínio recém-registrado'),
   new_device: t('Dispositivo novo'),
   query_flood: t('Excesso de consultas'),
+  dns_rebind: t('Tentativa de DNS rebinding'),
 }
 
 export const severityLabel: Record<string, string> = {

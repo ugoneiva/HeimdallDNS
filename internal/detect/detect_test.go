@@ -140,3 +140,21 @@ func TestDisabledDetections(t *testing.T) {
 		t.Error("DGA desligado não alerta")
 	}
 }
+
+func TestRebindAlert(t *testing.T) {
+	d, got := newTestDetector(on)
+	e := ev("roteador.ruim.com", server.StatusBlocked, "NOERROR", "A", "10.0.0.12", time.Now())
+	e.Category = server.CategoryRebind
+	e.Rule = "proteção contra DNS rebinding: resposta pública com IP interno 192.168.1.1"
+	d.process(e)
+	if len(*got) != 1 || (*got)[0].Kind != security.KindRebind || (*got)[0].Severity != security.SevMedium || (*got)[0].Domain != "ruim.com" {
+		t.Fatalf("rebinding = %+v", *got)
+	}
+	// Domínio-sinal não é alerta.
+	s := ev("use-application-dns.net", server.StatusBlocked, "NXDOMAIN", "A", "10.0.0.12", time.Now())
+	s.Category = server.CategorySignal
+	d.process(s)
+	if len(*got) != 1 {
+		t.Errorf("sinal não alerta: %+v", *got)
+	}
+}

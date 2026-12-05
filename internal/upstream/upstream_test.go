@@ -4,6 +4,8 @@
 package upstream
 
 import (
+	"errors"
+	"log/slog"
 	"math"
 	"net"
 	"testing"
@@ -126,4 +128,46 @@ func question(name string) *dns.Msg {
 	m := new(dns.Msg)
 	m.SetQuestion(name, dns.TypeA)
 	return m
+}
+
+func TestQuarantine(t *testing.T) {
+	bad := &member{addr: "ruim", log: slog.New(slog.DiscardHandler)}
+	good := &member{addr: "bom", log: slog.New(slog.DiscardHandler)}
+	boom := errors.New("unexpected EOF")
+	for i := range quarantineAfter - 1 {
+		bad.record(0, boom)
+		if bad.quarantined(time.Now()) {
+			t.Fatalf("quarentena antes da hora (%d falhas)", i+1)
+		}
+	}
+	bad.record(0, boom)
+	if !bad.quarantined(time.Now()) {
+		t.Fatal("3 falhas seguidas e não entrou em quarentena")
+	}
+	first := time.Until(time.Unix(0, bad.until.Load()))
+	if got := active([]*member{bad, good}); len(got) != 1 || got[0] != good {
+		t.Errorf("active = %v", got)
+	}
+	if got := active([]*member{bad}); len(got) != 1 {
+		t.Errorf("todos em quarentena: usa todos mesmo assim")
+	}
+	// Mais falhas durante a quarentena não estendem o prazo.
+	bad.record(0, boom)
+	if d := time.Until(time.Unix(0, bad.until.Load())); d > first+time.Second {
+		t.Errorf("prazo estendido: %v > %v", d, first)
+	}
+	// Recaída depois do prazo: dobra.
+	bad.until.Store(time.Now().Add(-time.Second).UnixNano())
+	bad.record(0, boom)
+	if d := time.Until(time.Unix(0, bad.until.Load())); d < 2*first-time.Second {
+		t.Errorf("recaída deveria dobrar: %v (antes %v)", d, first)
+	}
+	st := (&Group{}).statsOf(&set{members: []*member{bad}})
+	if !st[0].Quarantined || st[0].LastError == "" || st[0].Streak < 3 {
+		t.Errorf("stats = %+v", st[0])
+	}
+	bad.record(time.Millisecond, nil)
+	if bad.quarantined(time.Now()) || bad.streak.Load() != 0 || bad.level != 0 {
+		t.Error("resposta boa deveria tirar da quarentena e zerar")
+	}
 }

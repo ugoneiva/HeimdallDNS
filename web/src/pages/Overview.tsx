@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Activity, MessagesSquare, Radar as RadarIcon, Server, ShieldBan, ShieldCheck, Timer, Zap } from 'lucide-react'
+import { Activity, ArrowUpCircle, MessagesSquare, Radar as RadarIcon, Server, ShieldBan, ShieldCheck, Timer, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { HornIcon } from '../components/art'
 import { api, qs } from '../api'
@@ -163,6 +163,26 @@ function SecurityStrip({ onOpen }: { onOpen: () => void }) {
   )
 }
 
+/** Aviso discreto de versão nova (consulta feita pelo servidor a cada 12 h). */
+function UpdateBanner() {
+  const st = useQuery({ queryKey: ['status'], queryFn: () => api<Status>('/api/status'), refetchInterval: 60_000 })
+  const u = st.data?.update
+  if (!u?.available) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent bg-accent-soft px-4 py-2.5 text-sm text-ink">
+      <ArrowUpCircle className="size-4 shrink-0 text-accent" aria-hidden />
+      <span>
+        {t('Versão nova do HeimdallDNS: {nova} (em uso: {atual}).', { nova: u.latest ?? '', atual: u.current })}
+      </span>
+      {u.url && (
+        <a className="font-medium text-accent underline-offset-2 hover:underline" href={u.url} target="_blank" rel="noreferrer">
+          {t('Ver as notas da versão')}
+        </a>
+      )}
+    </div>
+  )
+}
+
 export function Overview({ onOpenDevice, onOpenSecurity }: { onOpenDevice: (id: string) => void; onOpenSecurity: () => void }) {
   const [range, setRange] = useState<Range>('24h')
   const opts = { placeholderData: keepPreviousData, refetchInterval: 15_000 }
@@ -176,6 +196,7 @@ export function Overview({ onOpenDevice, onOpenSecurity }: { onOpenDevice: (id: 
 
   return (
     <div className="space-y-5">
+      <UpdateBanner />
       <SecurityStrip onOpen={onOpenSecurity} />
       <LiveTraffic />
 

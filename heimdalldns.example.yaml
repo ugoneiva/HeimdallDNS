@@ -39,6 +39,14 @@ dns:
   #  - network: 10.0.0.0/16
   #    servers: ["10.0.0.10"]
 
+  # Proteções que olham a resposta (também editáveis no painel, tela DNS).
+  protection:
+    cname_check: true            # confere cada destino da cadeia de CNAME (rastreador disfarçado)
+    rebind: true                 # recusa resposta da internet com IP interno (DNS rebinding)
+    rebind_allow: [plex.direct]  # domínios (com subdomínios) que podem responder IP interno
+    firefox_canary: true         # NXDOMAIN para use-application-dns.net (Firefox sem DoH próprio)
+    block_icloud_relay: false    # NXDOMAIN para mask.icloud.com (sem Retransmissão Privada do iCloud)
+
 upstream:
   # DNS comum (1.1.1.1:53), DoH (https://), DoT (tls://), DoQ (quic://) ou DNSCrypt (sdns://).
   servers:
@@ -192,3 +200,9 @@ data_dir: /var/lib/heimdalldns
 log:
   level: info      # debug, info, warn, error
   queries: false   # registra cada consulta no log
+
+# Aviso de versão nova: consulta a última versão publicada no GitHub do
+# projeto a cada 12 h (só a versão em uso vai no pedido). false desliga.
+updates:
+  check: true
+  interval: 12h

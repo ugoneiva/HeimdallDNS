@@ -28,6 +28,7 @@ const (
 	KindNRD       = "nrd"            // domínio registrado há poucos dias
 	KindNewDevice = "new_device"     // dispositivo novo na rede
 	KindFlood     = "query_flood"    // passou do limite de consultas por segundo
+	KindRebind    = "dns_rebind"     // resposta da internet apontando para IP interno (DNS rebinding)
 )
 
 // Gravidades (do status palette do painel; nunca só cor).
@@ -39,7 +40,7 @@ const (
 )
 
 // Kinds lista os tipos na ordem de exibição.
-var Kinds = []string{KindThreat, KindDGA, KindTunnel, KindNRD, KindNewDevice, KindFlood}
+var Kinds = []string{KindThreat, KindDGA, KindTunnel, KindNRD, KindNewDevice, KindFlood, KindRebind}
 
 // Alert é o que uma detecção levanta.
 type Alert struct {

@@ -29,6 +29,7 @@ import (
 	"github.com/ugoneiva/HeimdallDNS/internal/forward"
 	"github.com/ugoneiva/HeimdallDNS/internal/notify"
 	"github.com/ugoneiva/HeimdallDNS/internal/security"
+	"github.com/ugoneiva/HeimdallDNS/internal/server"
 	"github.com/ugoneiva/HeimdallDNS/internal/store"
 	"github.com/ugoneiva/HeimdallDNS/internal/webfilter"
 )
@@ -62,7 +63,10 @@ type Snapshot struct {
 	Groups    []clients.Group        `json:"groups"`
 	WebFilter webfilter.Settings     `json:"webfilter"`
 	Forward   []forward.Rule         `json:"forward"` // encaminhamento condicional do painel
-	Notify    notify.Settings        `json:"notify"`  // canais de notificação (cada nó avisa o que ele vê)
+	// Proteções das respostas salvas no painel (nil = a réplica usa as do
+	// próprio arquivo de configuração).
+	Protection *server.Protection `json:"protection,omitempty"`
+	Notify     notify.Settings    `json:"notify"` // canais de notificação (cada nó avisa o que ele vê)
 }
 
 // stamp calcula a versão (hash do conteúdo).

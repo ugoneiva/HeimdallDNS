@@ -10,6 +10,7 @@ Servidor DNS com filtro de bloqueio, no estilo do Pi-hole, escrito em Go, com fu
 - **Upstreams criptografados**: DoH, DoT, DoQ e DNSCrypt, além do DNS comum (via [`dnsproxy`](https://github.com/AdguardTeam/dnsproxy)).
   - Modos `fastest` (menor latência medida, com failover), `parallel` e `failover`.
   - Teste de saúde periódico com a latência de cada upstream.
+  - **Quarentena:** um upstream que falha 3 vezes seguidas sai do rodízio por 30 s; o prazo dobra a cada recaída (até 30 min) e ele volta sozinho quando responder. O log registra só a saída e a volta, e o painel mostra até quando ele fica de fora.
 - **Cache em memória (LRU):**
   - respeita o TTL de cada registro e guarda também as respostas negativas (RFC 2308);
   - serve a resposta vencida enquanto renova (RFC 8767);
@@ -24,6 +25,10 @@ Servidor DNS com filtro de bloqueio, no estilo do Pi-hole, escrito em Go, com fu
   - A regra mais específica vence (`filial.empresa.local` antes de `empresa.local`).
   - Reverso de IP privado sem regra é respondido na hora (NXDOMAIN), a não ser que algum upstream seja um IP privado.
   - Configurável em `dns.conditional` ou no painel (DNS), e replicado na alta disponibilidade.
+- **Proteções nas respostas** (`dns.protection` ou painel → DNS → Proteções; replicadas na alta disponibilidade):
+  - **Cadeia de CNAME:** cada destino da cadeia passa pelas listas, regras do aparelho e filtro web. Pega o rastreador "disfarçado" de subdomínio do site (`metricas.loja.com.br` → `loja.rastreador.net`). Vale também para respostas do cache.
+  - **DNS rebinding:** resposta da internet que aponta para IP interno (10/8, 172.16/12, 192.168/16, 100.64/10, 127/8, 169.254/16, fc00::/7, fe80::/10, ::1) é bloqueada e vira alerta `dns_rebind`. Ficam liberados localhost, os nomes do encaminhamento condicional e a lista `rebind_allow` (padrão: `plex.direct`). 0.0.0.0 e :: passam, porque são a resposta de bloqueio de upstreams que filtram. Com algum upstream na rede interna, a proteção fica suspensa (o painel avisa).
+  - **Domínios-sinal:** `use-application-dns.net` responde NXDOMAIN, e o Firefox desliga o DNS criptografado próprio (que passaria por fora do filtro). Opcional (desligado por padrão): `mask.icloud.com` e `mask-h2.icloud.com` em NXDOMAIN, para a Retransmissão Privada do iCloud não contornar o filtro; o aparelho Apple avisa o usuário.
 - **Modos de bloqueio:** `null` (0.0.0.0 / ::), `nxdomain`, `refused` e `drop`. As respostas bloqueadas levam o Extended DNS Error 15 (*Blocked*, RFC 8914).
 
 ### Radar de dispositivos
@@ -224,6 +229,7 @@ O log mostra a regra que decidiu (ex.: `horário noite: service:tiktok`). Os hor
 | **Malware com DGA** | Um dispositivo consulta 10 ou mais domínios com cara de gerados por algoritmo que **não existem** (NXDOMAIN) em 10 min: o padrão de malware procurando o servidor de comando | Alta |
 | **Túnel DNS** | Em 5 min, 50 ou mais subdomínios únicos de média ≥ 20 caracteres sob o mesmo domínio, ou rajada de TXT | Alta (crítica com os dois) |
 | **Domínio recém-registrado** | Data de registro consultada por **RDAP direto no registro do TLD** (mapa oficial da IANA), uma vez por domínio, com cache. Modo alerta ou bloqueio | Média (alta se tiver menos de 7 dias) |
+| **DNS rebinding** | Resposta da internet com IP da rede interna, barrada pela proteção contra rebinding (ver acima) | Média |
 | **Dispositivo novo** | Aparelho desconhecido na rede. Avisa só depois de procurar o MAC, para um aparelho conhecido que trocou de IP não parecer novo | Baixa |
 
 Como as detecções se comportam:
@@ -280,15 +286,24 @@ Em **Notificações** (administrador), o HeimdallDNS avisa fora do painel:
 | **Webhook** | `POST` com JSON para SOAR, n8n, Shuffle ou scripts; com segredo, leva `X-Heimdall-Signature: sha256=<HMAC-SHA256 de "<X-Heimdall-Timestamp>.<corpo>">` |
 
 O que pode ser avisado (cada canal escolhe):
-- **alertas de segurança**, a partir de uma gravidade mínima (ameaça, DGA, túnel, recém-registrado, dispositivo novo, excesso de consultas);
+- **alertas de segurança**, a partir de uma gravidade mínima (ameaça, DGA, túnel, recém-registrado, dispositivo novo, excesso de consultas, DNS rebinding);
 - **isolamento** e liberação de dispositivos (manual ou automático);
 - **upstreams fora do ar** (todos sem responder) e de volta;
 - **falhas do serviço:** backup automático e listas que deixaram de atualizar;
+- **versão nova do HeimdallDNS** (uma vez por versão, junto com as falhas do serviço);
 - **relatório periódico**.
 
 O mesmo alerta repetido em 10 minutos vira um aviso só; o seguinte diz quantos foram juntados. O botão **Testar** manda uma mensagem na hora, e a página mostra os últimos envios com o erro de cada falha.
 
 Os segredos (token do bot, endereço do Teams, segredo do webhook, senha do SMTP) ficam no banco e nunca voltam ao painel. Na alta disponibilidade os canais vão para as réplicas, e cada nó avisa o que ele mesmo vê (o nome do servidor vai no rodapé).
+
+### Aviso de versão nova
+
+A cada 12 h o HeimdallDNS consulta a última versão publicada no GitHub do projeto (só a versão em uso vai no pedido, no `User-Agent`). Havendo uma mais nova, aparece uma faixa na visão geral com o link das notas, a linha *Atualizações* em Configurações muda e sai um aviso pelas notificações (uma vez por versão). Para desligar: `updates.check: false`.
+
+### Log no journal
+
+Rodando pelo systemd, cada linha do log leva a prioridade do syslog (`<4>` aviso, `<3>` erro), então `journalctl -u heimdalldns -p warning` mostra só avisos e erros, e as ferramentas de monitoração enxergam a gravidade certa. Fora do systemd o log continua em texto simples.
 
 ### Relatório periódico em PDF
 
@@ -659,7 +674,12 @@ O painel compilado vai no repositório, então `make build` (ou `go install`) fu
 - **Texto novo:** marque com `t('…')`. O `node scripts/i18n-wrap.mjs arquivo.tsx` marca automaticamente, e o `npm run i18n` lista o que falta traduzir (falha se faltar algo).
 ## Próximas etapas
 
-1. Publicar a versão 0.1 (tag `v0.1.0`; o workflow gera pacotes, imagem e assinaturas).
+1. Descoberta automática do DNS criptografado (DDR, RFC 9462: `_dns.resolver.arpa`), para Windows, Android e Apple usarem o DoT/DoH daqui sem perfil.
+2. DNS-over-QUIC também como servidor (como upstream já funciona: `quic://`).
+3. Categoria de resolvedores DoH/VPN públicos no filtro web e alerta de aparelho contornando o DNS.
+4. Pré-busca dos domínios mais consultados antes de o TTL vencer.
+5. Métricas no formato Prometheus (`/metrics`).
+6. Listas de exceção por assinatura (como as de bloqueio).
 
 ## Licença
 

@@ -45,6 +45,7 @@ systemctl restart wazuh-manager
 | 112416 | 10 | domínio registrado há menos de 7 dias |
 | 112417 | 4 | dispositivo novo na rede |
 | 112418 | 7 | dispositivo passou do limite de consultas por segundo (MITRE T1499) |
+| 112419 | 8 | resposta da internet com IP interno barrada: possível DNS rebinding (MITRE T1189) |
 | 112420 | 14 | o HeimdallDNS isolou o dispositivo automaticamente |
 | 112430 | 3 | operação administrativa registrada na auditoria |
 | 112431 | 8 | alteração no Active Directory feita pelo HeimdallDNS (T1098) |

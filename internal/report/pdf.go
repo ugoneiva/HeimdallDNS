@@ -46,6 +46,7 @@ var kindLabel = map[string]string{
 	"nrd":            "Domínio recém-registrado",
 	"new_device":     "Dispositivo novo",
 	"query_flood":    "Excesso de consultas",
+	"dns_rebind":     "Tentativa de DNS rebinding",
 }
 
 var sevLabel = map[string]string{"critical": "Crítica", "high": "Alta", "medium": "Média", "low": "Baixa"}

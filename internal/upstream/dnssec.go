@@ -20,7 +20,20 @@ var (
 	dnssecSigned = []string{"isc.org.", "ietf.org.", "cloudflare.com."}
 )
 
-const dnssecEvery = 6 * time.Hour
+const (
+	dnssecEvery = 6 * time.Hour
+	dnssecRetry = 5 * time.Minute // teste sem resultado é repetido depois disso
+)
+
+// dnssecPending diz se algum upstream ainda está sem resultado do teste.
+func (g *Group) dnssecPending() bool {
+	for _, m := range g.cur.Load().members {
+		if m.dnssec.Load() == dnssecUnknown {
+			return true
+		}
+	}
+	return false
+}
 
 // usable devolve os upstreams a usar: todos, ou só os que validam DNSSEC
 // quando exigido (se nenhum validar, todos, para não derrubar a rede).

@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Network, Plus, RotateCcw, Trash } from 'lucide-react'
+import { Network, Plus, RotateCcw, ShieldCheck, Trash } from 'lucide-react'
 import { api } from '../api'
-import type { ForwardRule, ForwardState, LocalRecord, LocalRecords, UpstreamState } from '../types'
-import { Button, Card, ErrorNote, Field, Input, Select, StatusBadge, Textarea, cx } from '../components/ui'
+import type { ForwardRule, ForwardState, LocalRecord, LocalRecords, Protection, ProtectionState, UpstreamState } from '../types'
+import { Button, Card, ErrorNote, Field, Input, LabeledSwitch, Select, StatusBadge, Textarea, cx } from '../components/ui'
 import { t } from '../lib/i18n'
 
 // Resolvedores públicos conhecidos, todos com criptografia (DoH/DoT).
@@ -31,6 +31,7 @@ export function DNS() {
   return (
     <div className="space-y-5">
       <UpstreamCard />
+      <ProtectionCard />
       <ForwardCard />
       <LocalRecordsCard />
     </div>
@@ -146,14 +147,117 @@ function UpstreamCard() {
                     <StatusBadge tone="warning">{t('sem DNSSEC')}</StatusBadge>
                   ) : null}
                   {!s.in_use && <StatusBadge tone="neutral">{t('fora de uso')}</StatusBadge>}
-                  {s.healthy ? <StatusBadge tone="good">{t('ok')}</StatusBadge> : <StatusBadge tone="critical">{t('sem resposta')}</StatusBadge>}
+                  {s.quarantined ? (
+                    <span title={s.last_error}>
+                      <StatusBadge tone="warning">
+                        {t('fora do rodízio até {hora}', { hora: s.quarantine_until ? new Date(s.quarantine_until).toLocaleTimeString() : '—' })}
+                      </StatusBadge>
+                    </span>
+                  ) : s.healthy ? (
+                    <StatusBadge tone="good">{t('ok')}</StatusBadge>
+                  ) : (
+                    <span title={s.last_error}>
+                      <StatusBadge tone="critical">{t('sem resposta')}</StatusBadge>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-[11px] text-muted">
-              {t('A troca vale na hora, sem reiniciar; o cache é limpo. DNSSEC: cada servidor é testado na partida e a cada 6 h (um domínio com assinatura quebrada tem que falhar). Com')}{' '}<code className="font-mono">upstream.require_dnssec</code>{t(', os que não validam ficam fora de uso.')}
+              {t('A troca vale na hora, sem reiniciar; o cache é limpo. DNSSEC: cada servidor é testado na partida e a cada 6 h (um domínio com assinatura quebrada tem que falhar). Com')}{' '}<code className="font-mono">upstream.require_dnssec</code>{t(', os que não validam ficam fora de uso.')}{' '}
+              {t('Um servidor que falha 3 vezes seguidas sai do rodízio por 30 s (o prazo dobra a cada recaída, até 30 min) e volta sozinho quando responder.')}
             </p>
           </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** Proteções que olham a resposta: CNAME disfarçado, DNS rebinding e domínios-sinal. */
+function ProtectionCard() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['dns-protection'], queryFn: () => api<ProtectionState>('/api/dns/protection') })
+  const [allow, setAllow] = useState('')
+  const allowText = (q.data?.settings.rebind_allow ?? []).join('\n')
+  useEffect(() => setAllow(allowText), [allowText])
+  const save = useMutation({
+    mutationFn: (p: Protection) => api<ProtectionState>('/api/dns/protection', { method: 'PUT', body: p }),
+    onSuccess: (d) => qc.setQueryData(['dns-protection'], d),
+  })
+  const reset = useMutation({
+    mutationFn: () => api<ProtectionState>('/api/dns/protection', { method: 'DELETE' }),
+    onSuccess: (d) => qc.setQueryData(['dns-protection'], d),
+  })
+  const d = q.data
+  const set = (patch: Partial<Protection>) => d && save.mutate({ ...d.settings, ...patch })
+  const allowDirty = allow.trim() !== allowText.trim()
+  return (
+    <Card
+      title={
+        <span className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-accent" aria-hidden />
+          {t('Proteções')}
+        </span>
+      }
+      subtitle={d?.custom ? t('Definido pelo painel (sobrepõe o arquivo de configuração)') : t('Vindo do arquivo de configuração')}
+      actions={
+        d?.custom ? (
+          <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} loading={reset.isPending} onClick={() => reset.mutate()}>
+            {t('Voltar ao arquivo')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <ErrorNote error={q.error || save.error || reset.error} />
+      {d && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <LabeledSwitch checked={d.settings.cname_check} onChange={(v) => set({ cname_check: v })} label={t('Conferir a cadeia de CNAME')} />
+              <p className="pl-11.5 text-[11px] text-muted">
+                {t('Rastreadores se escondem num subdomínio do próprio site que aponta (CNAME) para o domínio deles. Cada destino da cadeia passa pelas listas, regras e filtro web.')}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <LabeledSwitch checked={d.settings.rebind} onChange={(v) => set({ rebind: v })} label={t('Proteção contra DNS rebinding')} />
+              <p className="pl-11.5 text-[11px] text-muted">
+                {t('Recusa respostas da internet que apontam para um IP da rede interna (ataque pelo navegador contra o roteador, o painel e outros aparelhos). Gera alerta de segurança.')}
+              </p>
+              {d.settings.rebind && !d.rebind_active && (
+                <p className="pl-11.5 text-[11px] text-warning">
+                  {t('Suspensa: há um upstream na rede interna, cujas respostas internas são legítimas. Para manter a proteção, use o encaminhamento condicional para as zonas internas e upstreams da internet.')}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <LabeledSwitch checked={d.settings.firefox_canary} onChange={(v) => set({ firefox_canary: v })} label={t('Firefox usa o DNS da rede')} />
+              <p className="pl-11.5 text-[11px] text-muted">
+                {t('Responde “não existe” para use-application-dns.net, o sinal que faz o Firefox desligar o DNS criptografado próprio, que passaria por fora do filtro.')}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <LabeledSwitch
+                checked={d.settings.block_icloud_relay}
+                onChange={(v) => set({ block_icloud_relay: v })}
+                label={t('Bloquear a Retransmissão Privada do iCloud')}
+              />
+              <p className="pl-11.5 text-[11px] text-muted">
+                {t('O iPhone, o iPad e o Mac deixam de contornar o filtro pelo iCloud Private Relay (o aparelho avisa o usuário que a rede não permite). Desligado por padrão.')}
+              </p>
+            </div>
+          </div>
+          <Field
+            label={t('Domínios que podem responder IP interno (um por linha)')}
+            hint={t('Valem com os subdomínios. Ex.: plex.direct, o seu DNS dinâmico. Nomes do encaminhamento condicional e localhost já são liberados.')}
+          >
+            <Textarea rows={5} value={allow} onChange={(e) => setAllow(e.target.value)} className="font-mono text-xs" />
+            <div className="mt-2">
+              <Button size="sm" variant="primary" disabled={!allowDirty} loading={save.isPending} onClick={() => set({ rebind_allow: lines(allow) })}>
+                {t('Salvar exceções')}
+              </Button>
+            </div>
+          </Field>
         </div>
       )}
     </Card>

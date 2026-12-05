@@ -49,6 +49,7 @@ type Config struct {
 	LocalRecords map[string][]string `yaml:"local_records"`
 	DataDir      string              `yaml:"data_dir"`
 	Log          Log                 `yaml:"log"`
+	Updates      Updates             `yaml:"updates"`
 }
 
 type DNS struct {
@@ -72,7 +73,32 @@ type DNS struct {
 	// Encaminhamento condicional: domínios e redes internas respondidos pelo
 	// DNS do AD ou do roteador (também editável no painel).
 	Conditional []Conditional `yaml:"conditional"`
+
+	// Proteções aplicadas às respostas (também editáveis no painel).
+	Protection Protection `yaml:"protection"`
 }
+
+// Protection são as defesas que olham a resposta, não só o nome perguntado.
+type Protection struct {
+	// CNAMECheck confere cada destino da cadeia de CNAME contra as listas e
+	// regras: pega o rastreador "disfarçado" de subdomínio do site.
+	CNAMECheck bool `yaml:"cname_check"`
+	// Rebind recusa respostas públicas que apontam para IP da rede interna
+	// (DNS rebinding contra o roteador e outros aparelhos).
+	Rebind bool `yaml:"rebind"`
+	// RebindAllow são domínios (com subdomínios) que podem responder IP interno.
+	RebindAllow []string `yaml:"rebind_allow"`
+	// FirefoxCanary responde NXDOMAIN para use-application-dns.net, o sinal
+	// que faz o Firefox desligar o DNS criptografado próprio.
+	FirefoxCanary bool `yaml:"firefox_canary"`
+	// BlockICloudRelay responde NXDOMAIN para mask.icloud.com e
+	// mask-h2.icloud.com: o Retransmissão Privada do iCloud deixa de contornar
+	// o filtro (o aparelho avisa o usuário).
+	BlockICloudRelay bool `yaml:"block_icloud_relay"`
+}
+
+// DefaultRebindAllow são serviços conhecidos que respondem IP interno de propósito.
+var DefaultRebindAllow = []string{"plex.direct"}
 
 // Conditional manda um domínio (empresa.local) ou a zona reversa de uma rede
 // (192.168.1.0/24) para servidores DNS internos. Os servidores são tentados
@@ -235,6 +261,13 @@ type Log struct {
 	Queries bool   `yaml:"queries"` // registra cada consulta no log
 }
 
+// Updates é o aviso de versão nova (consulta a última versão publicada).
+type Updates struct {
+	Check    bool          `yaml:"check"`    // false desliga a consulta
+	Interval time.Duration `yaml:"interval"` // padrão 12 h
+	URL      string        `yaml:"url"`      // API da última versão (padrão: GitHub do projeto)
+}
+
 // DefaultAllowedNetworks são as redes privadas: o HeimdallDNS não deve ser
 // um resolvedor aberto para a internet.
 var DefaultAllowedNetworks = []string{
@@ -251,6 +284,10 @@ func Default() *Config {
 			BlockMode: BlockNull,
 			BlockTTL:  10,
 			RateLimit: RateLimit{QPS: 100, Burst: 1000},
+			Protection: Protection{
+				CNAMECheck: true, Rebind: true, FirefoxCanary: true,
+				RebindAllow: append([]string(nil), DefaultRebindAllow...),
+			},
 		},
 		Upstream: Upstream{
 			Servers: []string{
@@ -296,6 +333,7 @@ func Default() *Config {
 		AD:      AD{Login: ADLogin{RequireMFA: true}},
 		DataDir: "/var/lib/heimdalldns",
 		Log:     Log{Level: "info"},
+		Updates: Updates{Check: true, Interval: 12 * time.Hour},
 	}
 }
 

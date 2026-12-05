@@ -114,9 +114,20 @@
     <group>dos,</group>
   </rule>
 
+  <!-- Resposta da internet com IP interno, barrada (DNS rebinding contra o roteador/aparelhos) -->
+  <rule id="112419" level="8">
+    <if_sid>112410</if_sid>
+    <field name="kind">^dns_rebind$</field>
+    <description>HeimdallDNS: $(summary)</description>
+    <mitre>
+      <id>T1189</id>
+    </mitre>
+    <group>attack,</group>
+  </rule>
+
   <!-- O HeimdallDNS isolou o dispositivo automaticamente (vale para qualquer tipo) -->
   <rule id="112420" level="14">
-    <if_sid>112411,112412,112413,112414,112415,112416,112418</if_sid>
+    <if_sid>112411,112412,112413,112414,112415,112416,112418,112419</if_sid>
     <field name="response">^isolated$</field>
     <description>HeimdallDNS: dispositivo $(client.name) ($(srcip)) ISOLADO automaticamente: $(summary)</description>
     <group>active_response,</group>

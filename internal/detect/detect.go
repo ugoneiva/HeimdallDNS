@@ -152,6 +152,17 @@ func (d *Detector) process(e server.Event) {
 		})
 		return
 	}
+	if e.Status == server.StatusBlocked && e.Category == server.CategoryRebind {
+		if !ok {
+			domain = name
+		}
+		d.raise(e, security.Alert{
+			Kind: security.KindRebind, Severity: security.SevMedium, Domain: domain,
+			Summary: fmt.Sprintf("%s recebeu de %s um endereço da rede interna (possível DNS rebinding); resposta bloqueada", d.name(e), name),
+			Details: map[string]any{"name": name, "rule": e.Rule, "qtype": e.Type},
+		})
+		return
+	}
 	if !ok {
 		return
 	}

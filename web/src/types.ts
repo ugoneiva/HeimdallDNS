@@ -31,6 +31,7 @@ export type Status = {
   rules: { block: number; allow: number }
   clients: number
   history: { dropped_events: number; dropped_rows: number } | null
+  update?: UpdateInfo
 }
 
 export type Settings = {
@@ -387,7 +388,45 @@ export type UpstreamState = {
   custom: boolean
   config_servers: string[]
   config_mode: string
-  stats: { address: string; latency_ms: number; ok: number; fail: number; healthy: boolean; dnssec: 'yes' | 'no' | 'unknown'; in_use: boolean }[]
+  stats: {
+    address: string
+    latency_ms: number
+    ok: number
+    fail: number
+    healthy: boolean
+    dnssec: 'yes' | 'no' | 'unknown'
+    in_use: boolean
+    quarantined?: boolean
+    quarantine_until?: string
+    fail_streak?: number
+    last_error?: string
+  }[]
+}
+
+export type Protection = {
+  cname_check: boolean
+  rebind: boolean
+  rebind_allow: string[]
+  firefox_canary: boolean
+  block_icloud_relay: boolean
+}
+
+export type ProtectionState = {
+  settings: Protection
+  config: Protection
+  custom: boolean
+  rebind_active: boolean
+}
+
+export type UpdateInfo = {
+  enabled: boolean
+  current: string
+  latest?: string
+  available: boolean
+  url?: string
+  published?: string
+  checked_at?: string
+  error?: string
 }
 
 export type BackupManifest = {

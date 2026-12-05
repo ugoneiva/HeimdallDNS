@@ -34,6 +34,7 @@ import (
 	"github.com/ugoneiva/HeimdallDNS/internal/server"
 	"github.com/ugoneiva/HeimdallDNS/internal/store"
 	"github.com/ugoneiva/HeimdallDNS/internal/topology"
+	"github.com/ugoneiva/HeimdallDNS/internal/updates"
 	"github.com/ugoneiva/HeimdallDNS/internal/upstream"
 	"github.com/ugoneiva/HeimdallDNS/internal/webfilter"
 )
@@ -62,6 +63,7 @@ type Deps struct {
 	Notify    *notify.Manager    // notificações (Telegram, Teams, e-mail, webhook)
 	Reports   *report.Scheduler  // relatório periódico em PDF
 	Certs     *certs.Manager     // certificado HTTPS pelo Let's Encrypt
+	Updates   *updates.Checker   // aviso de versão nova (nil = desligado)
 	DNSTLS    bool               // DoT ou DoH configurados
 	Audit     AuditExporter      // operações administrativas para o SIEM (opcional)
 	Encrypted Encrypted
@@ -73,11 +75,12 @@ type Deps struct {
 	BackupAuto bool
 	Restart    func() // reinicia o serviço; nil = não suportado
 	// Valores do arquivo de configuração (o painel pode sobrepor).
-	LocalConfig    map[string][]netip.Addr
-	UpstreamConfig upstream.Options
-	UI             fs.FS // arquivos do painel; nil = sem painel
-	Secure         bool  // HTTPS: o cookie de sessão leva a marca Secure
-	Logger         *slog.Logger
+	LocalConfig      map[string][]netip.Addr
+	UpstreamConfig   upstream.Options
+	ProtectionConfig server.Protection
+	UI               fs.FS // arquivos do painel; nil = sem painel
+	Secure           bool  // HTTPS: o cookie de sessão leva a marca Secure
+	Logger           *slog.Logger
 }
 
 // NRDInfo é o que a API usa do verificador de domínios recém-registrados.
@@ -141,6 +144,7 @@ func build(d Deps) (*api, http.Handler) {
 	}
 	a.localRoutes(api)
 	a.forwardRoutes(api)
+	a.protectionRoutes(api)
 	a.notifyRoutes(api)
 	a.reportRoutes(api)
 	a.certRoutes(api)
@@ -219,6 +223,7 @@ func (a *api) status(w http.ResponseWriter, _ *http.Request) {
 		"rules":     map[string]int{"block": block, "allow": allow},
 		"clients":   len(a.Clients.List()),
 		"history":   historyStatus(a.Log),
+		"update":    a.Updates.Info(),
 	})
 }
 
