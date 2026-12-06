@@ -10,12 +10,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/miekg/dns"
 )
 
 type fakeRelease struct {
@@ -67,6 +71,8 @@ func testRunner(t *testing.T, srv *httptest.Server, verify error) (*Runner, *[]s
 			return nil
 		},
 		ServiceActive: func(context.Context) bool { return true },
+		DNSAddrs:      []string{"127.0.0.1:53"},
+		DNSReady:      func(context.Context, string) bool { return true },
 	}
 	return r, &ran
 }
@@ -169,5 +175,68 @@ func TestAssetNames(t *testing.T) {
 	}
 	if _, err := assetName(FormatDeb, "riscv64", "0.3.0"); err == nil {
 		t.Error("arquitetura sem pacote deveria falhar")
+	}
+}
+
+func TestApplyWaitsForDNS(t *testing.T) {
+	srv := (&fakeRelease{tag: "v0.2.1", pkg: []byte("pacote")}).server(t)
+	r, _ := testRunner(t, srv, nil)
+	var tries int
+	r.DNSReady = func(context.Context, string) bool { tries++; return tries >= 3 }
+	if err := r.Apply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	log, _, _ := ReadLog(r.Dir, 0)
+	iDNS, iDone := strings.Index(log, "DNS respondendo em 127.0.0.1:53"), strings.Index(log, "Concluído")
+	if tries != 3 || iDNS < 0 || iDone < iDNS {
+		t.Errorf("tentativas=%d; o log deveria mostrar o DNS respondendo antes de concluir:\n%s", tries, log)
+	}
+}
+
+func TestApplyFailsWhenDNSNeverAnswers(t *testing.T) {
+	srv := (&fakeRelease{tag: "v0.2.1", pkg: []byte("pacote")}).server(t)
+	r, _ := testRunner(t, srv, nil)
+	r.DNSReady = func(context.Context, string) bool { return false }
+	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+	defer cancel()
+	if err := r.Apply(ctx); err == nil {
+		t.Fatal("sem resposta do DNS não pode dar sucesso")
+	}
+	if st := ReadStatus(r.Dir); st.State != StateFailed {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+func TestProbeAddrs(t *testing.T) {
+	got := probeAddrs([]string{":53", "0.0.0.0:5353", "[::]:53", "192.168.1.253:53", "lixo"})
+	want := []string{"127.0.0.1:53", "127.0.0.1:5353", "[::1]:53", "192.168.1.253:53"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("probeAddrs = %v", got)
+	}
+	if got := probeAddrs(nil); len(got) != 1 || got[0] != "127.0.0.1:53" {
+		t.Errorf("padrão = %v", got)
+	}
+}
+
+func TestDNSAnswersRealServer(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, m *dns.Msg) {
+		r := new(dns.Msg)
+		r.SetRcode(m, dns.RcodeNameError) // qualquer resposta serve
+		w.WriteMsg(r)
+	})}
+	go s.ActivateAndServe()
+	defer s.Shutdown()
+	if !dnsAnswers(t.Context(), pc.LocalAddr().String()) {
+		t.Error("servidor respondendo não foi reconhecido")
+	}
+	closed, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	addr := closed.LocalAddr().String()
+	closed.Close()
+	if dnsAnswers(t.Context(), addr) {
+		t.Error("porta fechada não pode contar como DNS respondendo")
 	}
 }

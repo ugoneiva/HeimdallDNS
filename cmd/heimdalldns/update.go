@@ -21,6 +21,7 @@ import (
 func runUpdateApply(args []string) error {
 	fs := flag.NewFlagSet("update-apply", flag.ExitOnError)
 	dataDir := fs.String("data-dir", "/var/lib/heimdalldns", "diretório de dados do serviço (onde fica o pedido)")
+	cfgPath := fs.String("config", defaultConfig, "configuração do serviço (para saber onde o DNS ouve)")
 	_ = fs.Parse(args)
 	if os.Geteuid() != 0 {
 		return errors.New("update-apply precisa rodar como root (pela unidade heimdalldns-update.service)")
@@ -29,5 +30,11 @@ func runUpdateApply(args []string) error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	return selfupdate.NewRunner(version, *dataDir).Apply(ctx)
+	// Só para saber onde conferir o DNS depois de reiniciar; sem o arquivo,
+	// vale o padrão (:53).
+	var listen []string
+	if cfg, _, err := loadConfig(*cfgPath, false); err == nil {
+		listen = cfg.DNS.Listen
+	}
+	return selfupdate.NewRunner(version, *dataDir, listen).Apply(ctx)
 }

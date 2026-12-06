@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,6 +21,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/miekg/dns"
 
 	"github.com/ugoneiva/HeimdallDNS/internal/updates"
 )
@@ -46,14 +49,20 @@ type Runner struct {
 	Verify        func(sums, cert, sig []byte, version string) error
 	Run           func(ctx context.Context, out io.Writer, name string, args ...string) error
 	ServiceActive func(ctx context.Context) bool
+	// DNSAddrs são os endereços onde o DNS deve responder depois de
+	// reiniciar (os de dns.listen, já trocados para o loopback); DNSReady
+	// diz se um deles respondeu a uma consulta.
+	DNSAddrs []string
+	DNSReady func(ctx context.Context, addr string) bool
 
 	mu  sync.Mutex
 	log *os.File
 	st  Status
 }
 
-// NewRunner monta o executor de verdade.
-func NewRunner(current, dataDir string) *Runner {
+// NewRunner monta o executor de verdade. listen são os endereços de
+// dns.listen da configuração (vazio = :53).
+func NewRunner(current, dataDir string, listen []string) *Runner {
 	return &Runner{
 		Current: current, Dir: StatusDir, RequestPath: filepath.Join(dataDir, RequestName),
 		APIURL:    updates.DefaultURL,
@@ -66,7 +75,42 @@ func NewRunner(current, dataDir string) *Runner {
 		ServiceActive: func(ctx context.Context) bool {
 			return exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "heimdalldns").Run() == nil
 		},
+		DNSAddrs: probeAddrs(listen),
+		DNSReady: dnsAnswers,
 	}
+}
+
+// probeAddrs troca os endereços de escuta por onde dá para consultar daqui:
+// ":53", "0.0.0.0:53" e "[::]:53" viram o loopback; um IP específico fica.
+func probeAddrs(listen []string) []string {
+	if len(listen) == 0 {
+		listen = []string{":53"}
+	}
+	var out []string
+	for _, l := range listen {
+		host, port, err := net.SplitHostPort(l)
+		if err != nil {
+			continue
+		}
+		switch host {
+		case "", "0.0.0.0":
+			host = "127.0.0.1"
+		case "::":
+			host = "::1"
+		}
+		out = append(out, net.JoinHostPort(host, port))
+	}
+	return out
+}
+
+// dnsAnswers manda uma consulta e aceita qualquer resposta (até um erro de
+// DNS): o que importa é o serviço estar ouvindo e respondendo.
+func dnsAnswers(ctx context.Context, addr string) bool {
+	m := new(dns.Msg)
+	m.SetQuestion("heimdalldns-update.localhost.", dns.TypeA)
+	c := &dns.Client{Timeout: time.Second}
+	r, _, err := c.ExchangeContext(ctx, m, addr)
+	return err == nil && r != nil && r.Id == m.Id
 }
 
 // Apply faz a atualização inteira e grava o log e o estado em Dir.
@@ -193,17 +237,43 @@ func (r *Runner) apply(ctx context.Context) error {
 
 	r.logf("Esperando o serviço voltar…")
 	deadline := time.Now().Add(90 * time.Second)
+	wait := func() error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+			return nil
+		}
+	}
 	for !r.ServiceActive(ctx) {
 		if time.Now().After(deadline) {
 			return errors.New("o pacote foi instalado, mas o serviço heimdalldns não voltou em 90 s (veja journalctl -u heimdalldns)")
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		if err := wait(); err != nil {
+			return err
 		}
 	}
-	return nil
+	// Ativo no systemd não basta: o DNS só começa a ouvir depois de carregar
+	// as listas (alguns segundos com listas grandes).
+	if r.DNSReady == nil || len(r.DNSAddrs) == 0 {
+		return nil
+	}
+	r.logf("Serviço ativo; esperando o DNS responder em %s…", strings.Join(r.DNSAddrs, ", "))
+	start := time.Now()
+	for {
+		for _, a := range r.DNSAddrs {
+			if r.DNSReady(ctx, a) {
+				r.logf("DNS respondendo em %s (%.1f s depois de o serviço subir).", a, time.Since(start).Seconds())
+				return nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("o pacote foi instalado e o serviço está ativo, mas o DNS não respondeu em %s (veja journalctl -u heimdalldns)", strings.Join(r.DNSAddrs, ", "))
+		}
+		if err := wait(); err != nil {
+			return err
+		}
+	}
 }
 
 // takeRequest lê e apaga o pedido (sem seguir links: o arquivo está na pasta
