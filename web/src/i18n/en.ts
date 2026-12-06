@@ -945,7 +945,7 @@ export const en: Record<string, string> = {
   "Vencida": "Expired",
   "vencida {quando}": "expired {quando}",
   "vencido": "expired",
-  "Venda e apologia de drogas.": "Drug sales and promotion.",
+  "Venda e apologia de drogas. Lista curta e curada à mão (UT1); para farmácias falsas, ligue também Ameaças e Golpes. Complete com regras próprias do grupo se precisar.": "Sale and promotion of drugs. A short, hand-curated list (UT1); for fake pharmacies, also turn on Threats and Scams. Add your own group rules if needed.",
   "ver alertas →": "see alerts →",
   "Ver gráfico": "Show chart",
   "Ver o que será importado": "See what will be imported",

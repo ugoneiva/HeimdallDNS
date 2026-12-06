@@ -80,7 +80,7 @@ var Catalog = []Category{
 		Rules: []string{"service:jogos"}, Sources: []Source{ut1("Games", "games")}},
 	{ID: "namoro", Name: "Namoro", Icon: "dating", Description: "Sites e apps de relacionamento.",
 		Sources: []Source{ut1("Dating", "dating")}},
-	{ID: "drogas", Name: "Drogas", Icon: "drugs", Description: "Venda e apologia de drogas.",
+	{ID: "drogas", Name: "Drogas", Icon: "drugs", Description: "Venda e apologia de drogas. Lista curta e curada à mão (UT1); para farmácias falsas, ligue também Ameaças e Golpes. Complete com regras próprias do grupo se precisar.",
 		Sources: []Source{ut1("Drogue", "drogue")}},
 	{ID: "cripto", Name: "Mineração de cripto", Icon: "crypto", Description: "Mineração de criptomoedas escondida no navegador (cryptojacking).",
 		Sources: []Source{ut1("Cryptojacking", "cryptojacking")}},

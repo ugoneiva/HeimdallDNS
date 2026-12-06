@@ -60,6 +60,21 @@ const stateLabel: Record<string, string> = {
   failed: t('Falhou'),
 }
 
+/**
+ * Mostra o log como um terminal mostraria: o \r (usado nas barras de
+ * progresso do apt/dpkg) volta ao início da linha, então só o último trecho
+ * de cada linha fica visível.
+ */
+export function terminalText(log: string): string {
+  return log
+    .split('\n')
+    .map((line) => {
+      const parts = line.split('\r').filter((p) => p !== '')
+      return parts.length ? parts[parts.length - 1] : ''
+    })
+    .join('\n')
+}
+
 /** Janela de atualização: versão nova, botão e o terminal com o andamento. */
 export function UpdateModal() {
   const qc = useQueryClient()
@@ -256,7 +271,7 @@ export function UpdateModal() {
               'h-72 overflow-y-auto rounded-lg border border-line bg-[#05080d] p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-[#9fe7c4]',
             )}
           >
-            {log || (running ? '' : t('(sem registro de atualização)'))}
+            {terminalText(log) || (running ? '' : t('(sem registro de atualização)'))}
             {data?.pending_since && job?.state !== 'running' && (
               <span className="text-[#f2d17c]">
                 {'\n'}

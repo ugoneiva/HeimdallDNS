@@ -39,7 +39,7 @@ export const webCategory: Record<string, { icon: Icon; name: string; desc: strin
   streaming: { icon: Clapperboard, name: t('Vídeo e streaming'), desc: t('YouTube, Netflix, Twitch e outros.') },
   jogos: { icon: Gamepad2, name: t('Jogos'), desc: t('Jogos online, lojas e plataformas de jogos.') },
   namoro: { icon: Heart, name: t('Namoro'), desc: t('Sites e apps de relacionamento.') },
-  drogas: { icon: Pill, name: t('Drogas'), desc: t('Venda e apologia de drogas.') },
+  drogas: { icon: Pill, name: t('Drogas'), desc: t('Venda e apologia de drogas. Lista curta e curada à mão (UT1); para farmácias falsas, ligue também Ameaças e Golpes. Complete com regras próprias do grupo se precisar.') },
   cripto: { icon: Bitcoin, name: t('Mineração de cripto'), desc: t('Mineração de criptomoedas escondida no navegador (cryptojacking).') },
   encurtadores: { icon: Link2, name: t('Encurtadores de link'), desc: t('bit.ly e afins (escondem o destino real do link).') },
 }
