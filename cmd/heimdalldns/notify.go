@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ugoneiva/HeimdallDNS/internal/clients"
 	"github.com/ugoneiva/HeimdallDNS/internal/notify"
@@ -77,6 +78,17 @@ func updateNotice(i updates.Info) notify.Event {
 	return notify.Event{Type: notify.EventSystem, Severity: notify.SevLow, Title: "Versão nova do HeimdallDNS: " + i.Latest,
 		Text:   "Há uma versão mais nova publicada. Leia as notas e atualize o pacote quando puder.",
 		Fields: [][2]string{{"Em uso", i.Current}, {"Nova", i.Latest}, {"Notas", i.URL}}, Key: "update|" + i.Latest}
+}
+
+// staleNotice: a lista baixa sem erro, mas o autor parou de atualizá-la.
+func staleNotice(source, category, url string, since time.Time) notify.Event {
+	fields := [][2]string{{"Fonte", source}, {"Sem atualização desde", since.Format("02/01/2006")}, {"Endereço", url}}
+	if category != "" {
+		fields = append(fields, [2]string{"Categoria do filtro web", category})
+	}
+	return notify.Event{Type: notify.EventSystem, Severity: notify.SevMedium, Title: "Lista parada: " + source,
+		Text:   "A lista continua baixando, mas o autor não a atualiza há mais de 14 dias: pode ter sido abandonada. Considere trocar a fonte.",
+		Fields: fields, Key: "stale|" + url}
 }
 
 func systemNotice(title string, err error, fields ...[2]string) notify.Event {

@@ -1,0 +1,40 @@
+#
+# Title: Phishing Army | Community phishing domain blocklist
+# Aggregated from independent phishing intelligence sources.
+# Sources: PhishTank, OpenPhish, CERT.PL, Phishunt, urlscan.io, PhishStats,
+# StalkPhish, URLAbuse and AntiPhish.org.
+#
+# Expires: 4 hours
+# Generated: 2026-12-05T23:03:31Z
+# Entries: 146773
+# Format: domains; version=1
+# Harmless filtering test: amiprotected.it, www.amiprotected.it
+# These test domains are intentionally included; they are not phishing reports.
+#
+# Policy: balanced protection with a focus on low false positives.
+# Shared hosting and dynamic DNS platforms are not blocked wholesale.
+#
+# Homepage: https://phishing.army/
+# Report false positives: drego85@draghetti.it
+#
+# Free for personal and individual use.
+# Anyone may support the project with a donation, tip or recurring contribution.
+# Individual support is always welcome. Organizations and commercial users
+# that benefit from the feeds are especially encouraged to contribute.
+# Support is voluntary and funds development, feed generation, hosting and distribution.
+# Commercial users are responsible for upstream source terms and for
+# obtaining any permissions required for their own use case.
+# Support: https://www.buymeacoffee.com/andreadraghetti
+# Usage and licensing: https://phishing.army/license/
+#
+# Data sources, acknowledgements and usage information:
+# https://github.com/drego85/PhishingArmyCore/blob/master/SOURCES.md
+# ======================================================================
+
+0-ilxrc-w285.p9bckp.sbs
+0-lix-a8sbqnxt.d1cdej.top
+0-lxk284pre.c3kqmp.cfd
+0002985647.weebly.com
+00045040492.surf
+0011x-yu8n.p9bckp.sbs
+0012565165165.aimeshive.com

@@ -6,6 +6,7 @@ package webfilter
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -165,5 +166,48 @@ func TestStaleCacheIsRefreshedOnStart(t *testing.T) {
 	start()
 	if hits.Load() != 2 {
 		t.Errorf("cópia vencida deveria ser baixada de novo: %d downloads", hits.Load())
+	}
+}
+
+// UT1 direto da universidade: pacote .tar.gz real (dating), com o arquivo
+// "domains" lá dentro. Last-Modified antigo marca a fonte como parada.
+func TestUT1TarGzAndStale(t *testing.T) {
+	tgz, err := os.ReadFile("testdata/ut1-dating.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lastMod := time.Now().Add(-30 * 24 * time.Hour).UTC()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Last-Modified", lastMod.Format(http.TimeFormat))
+		w.Write(tgz)
+	}))
+	defer srv.Close()
+	old := Catalog
+	defer func() { Catalog = old }()
+	Catalog = []Category{{ID: "namoro", Name: "Namoro", Sources: []Source{{Name: "UT1 Dating", URL: srv.URL + "/dating.tar.gz", License: "x", Wildcard: true}}}}
+	var stale atomic.Int32
+	m := New(Options{CacheDir: t.TempDir(), OnStale: func(cat, src, url string, since time.Time) { stale.Add(1) }})
+	m.SetUsed([]string{"namoro"})
+	m.reload(context.Background(), false)
+	m.reload(context.Background(), true)
+	st := m.Status()["namoro"]
+	if st.Error != "" || st.Rules < 1000 {
+		t.Fatalf("status = %+v", st)
+	}
+	if _, _, b := m.Check("www.tinder.com", false, []string{"namoro"}); !b {
+		t.Error("tinder.com (com subdomínio) deveria estar na lista de namoro da UT1")
+	}
+	if len(st.Stale) != 1 || st.Stale[0].Since.Unix() != lastMod.Unix() {
+		t.Errorf("fonte parada = %+v", st.Stale)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if stale.Load() != 1 {
+		t.Errorf("avisos = %d, esperado 1", stale.Load())
+	}
+}
+
+func TestExtractDomainsRejectsBadArchive(t *testing.T) {
+	if _, err := extractDomains(io.Discard, strings.NewReader("não é gzip")); err == nil {
+		t.Error("arquivo inválido deveria falhar")
 	}
 }

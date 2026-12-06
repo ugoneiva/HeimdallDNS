@@ -291,6 +291,9 @@ func runServer() error {
 		OnListError: func(name, url string, err error) {
 			nt.Send(systemNotice("Lista de bloqueio não atualizou: "+name, err, [2]string{"Endereço", url}))
 		},
+		OnStale: func(name, url string, since time.Time) {
+			nt.Send(staleNotice(name, "", url, since))
+		},
 	})
 	if err := api.LoadUserFilter(db, flt); err != nil {
 		return err
@@ -317,7 +320,10 @@ func runServer() error {
 	}
 	// Filtro web: só as categorias em uso (globais ou de algum grupo) são baixadas.
 	wf := webfilter.New(webfilter.Options{CacheDir: filepath.Join(cfg.DataDir, "lists"), Interval: cfg.Filter.UpdateInterval,
-		Logger: log.With("componente", "filtro-web")})
+		Logger: log.With("componente", "filtro-web"),
+		OnStale: func(category, source, url string, since time.Time) {
+			nt.Send(staleNotice(source, category, url, since))
+		}})
 	if err := api.LoadWebFilter(db, wf, reg); err != nil {
 		log.Warn("configuração do filtro web inválida; seguindo sem ela", "erro", err)
 	}

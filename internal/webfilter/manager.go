@@ -4,6 +4,8 @@
 package webfilter
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -39,6 +42,15 @@ type Status struct {
 	Rules     int       `json:"rules"`
 	UpdatedAt time.Time `json:"updated_at,omitzero"`
 	Error     string    `json:"error,omitempty"`
+	// Stale: fontes da categoria paradas há mais de filter.StaleAfter.
+	Stale []StaleSource `json:"stale,omitempty"`
+}
+
+// StaleSource é uma fonte que não é atualizada pelo autor há muito tempo.
+type StaleSource struct {
+	Name  string    `json:"name"`
+	URL   string    `json:"url"`
+	Since time.Time `json:"since"`
 }
 
 type Options struct {
@@ -46,6 +58,8 @@ type Options struct {
 	Interval time.Duration // nova cópia das listas (0 = só na partida)
 	Logger   *slog.Logger
 	Client   *http.Client
+	// OnStale avisa quando uma fonte passa a ser considerada parada.
+	OnStale func(category, source, url string, since time.Time)
 }
 
 // Manager mantém as listas das categorias em uso (só as usadas ficam na
@@ -61,6 +75,7 @@ type Manager struct {
 	status map[string]Status
 	load   sync.Mutex // uma carga por vez
 	kick   chan struct{}
+	stale  map[string]bool // url → já avisada como parada
 }
 
 func New(o Options) *Manager {
@@ -70,7 +85,7 @@ func New(o Options) *Manager {
 	if o.Client == nil {
 		o.Client = &http.Client{Timeout: 2 * time.Minute}
 	}
-	m := &Manager{opts: o, log: o.Logger, status: map[string]Status{}, kick: make(chan struct{}, 1)}
+	m := &Manager{opts: o, log: o.Logger, status: map[string]Status{}, kick: make(chan struct{}, 1), stale: map[string]bool{}}
 	m.sets.Store(&map[string]*filter.Matcher{})
 	m.settings.Store(&Settings{YouTube: "strict"})
 	return m
@@ -206,6 +221,23 @@ func (m *Manager) build(ctx context.Context, c Category, download bool) (*filter
 			}
 			continue
 		}
+		if meta := filter.ReadMeta(path); meta.Stale(time.Now()) {
+			st.Stale = append(st.Stale, StaleSource{Name: src.Name, URL: src.URL, Since: meta.Date()})
+			m.mu.Lock()
+			first := !m.stale[src.URL]
+			m.stale[src.URL] = true
+			m.mu.Unlock()
+			if first {
+				m.log.Warn("fonte do filtro web parada: não é atualizada há mais de 14 dias", "categoria", c.Name, "fonte", src.Name, "desde", meta.Date().Format(time.DateOnly))
+				if m.opts.OnStale != nil {
+					go m.opts.OnStale(c.Name, src.Name, src.URL, meta.Date())
+				}
+			}
+		} else {
+			m.mu.Lock()
+			delete(m.stale, src.URL)
+			m.mu.Unlock()
+		}
 		st.Rules += n
 		if mod.After(st.UpdatedAt) {
 			st.UpdatedAt = mod
@@ -266,7 +298,12 @@ func (m *Manager) download(ctx context.Context, url, dst string) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	n, err := io.Copy(tmp, io.LimitReader(resp.Body, maxListSize+1))
+	var n int64
+	if isTarGz(url) {
+		n, err = extractDomains(tmp, resp.Body)
+	} else {
+		n, err = io.Copy(tmp, io.LimitReader(resp.Body, maxListSize+1))
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -278,7 +315,40 @@ func (m *Manager) download(ctx context.Context, url, dst string) error {
 	case n == 0:
 		return errors.New("lista vazia")
 	}
-	return os.Rename(tmp.Name(), dst)
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		return err
+	}
+	if _, err := filter.UpdateMeta(dst, resp, time.Now()); err != nil {
+		m.log.Debug("registro da fonte", "erro", err)
+	}
+	return nil
+}
+
+func isTarGz(url string) bool {
+	return strings.HasSuffix(url, ".tar.gz") || strings.HasSuffix(url, ".tgz")
+}
+
+// extractDomains tira o arquivo "domains" de um pacote .tar.gz no formato da
+// UT1 (categoria/domains, categoria/urls, categoria/usage).
+func extractDomains(w io.Writer, r io.Reader) (int64, error) {
+	gz, err := gzip.NewReader(io.LimitReader(r, maxListSize+1))
+	if err != nil {
+		return 0, fmt.Errorf("pacote .tar.gz inválido: %w", err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return 0, errors.New(`pacote sem o arquivo "domains"`)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("pacote .tar.gz inválido: %w", err)
+		}
+		if h.Typeflag == tar.TypeReg && path.Base(h.Name) == "domains" {
+			return io.Copy(w, io.LimitReader(tr, maxListSize+1))
+		}
+	}
 }
 
 // Status devolve o estado das categorias carregadas.

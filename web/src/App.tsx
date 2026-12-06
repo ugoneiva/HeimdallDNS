@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ComponentType } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, BookUser, LockKeyhole, ShieldHalf, Gauge, Globe, Waypoints, ListFilter, Network, Radar as RadarIcon, ScrollText, Settings as SettingsIcon } from 'lucide-react'
+import { BellRing, BookUser, LockKeyhole, ShieldHalf, Gauge, Globe, Waypoints, ListFilter, Network, Radar as RadarIcon, ScrollText, Settings as SettingsIcon, UsersRound } from 'lucide-react'
 import { api, authEvents } from './api'
 import type { AuthState } from './types'
 import { cx } from './components/ui'
@@ -16,6 +16,7 @@ import { HABanner } from './components/HABanner'
 import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
 import { Devices } from './pages/Devices'
+import { GroupsPage, NewGroupModal } from './pages/Groups'
 import { QueryLog } from './pages/QueryLog'
 import { Lists } from './pages/Lists'
 import { Settings } from './pages/Settings'
@@ -34,11 +35,12 @@ import { PasskeysCard } from './pages/Account'
 import { roleLabel, useAuth, useCan } from './lib/auth'
 import { t } from './lib/i18n'
 
-type Page = 'overview' | 'devices' | 'map' | 'webfilter' | 'security' | 'queries' | 'lists' | 'dns' | 'dhcp' | 'ad' | 'notify' | 'cert' | 'settings'
+type Page = 'overview' | 'devices' | 'groups' | 'map' | 'webfilter' | 'security' | 'queries' | 'lists' | 'dns' | 'dhcp' | 'ad' | 'notify' | 'cert' | 'settings'
 
 const nav: { page: Page; path: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { page: 'overview', path: '', label: t('Visão geral'), icon: Gauge },
   { page: 'devices', path: 'dispositivos', label: t('Dispositivos'), icon: RadarIcon },
+  { page: 'groups', path: 'grupos', label: t('Grupos e horários'), icon: UsersRound },
   { page: 'map', path: 'mapa', label: t('Mapa da rede'), icon: Waypoints },
   { page: 'security', path: 'seguranca', label: t('Segurança'), icon: HornIcon },
   { page: 'queries', path: 'consultas', label: t('Consultas'), icon: ScrollText },
@@ -181,6 +183,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
         </div>
       </aside>
       {isAdmin && <UpdateModal />}
+      {isAdmin && <NewGroupModal />}
 
       <main className="relative min-w-0">
         <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-64" aria-hidden />
@@ -192,6 +195,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
           {page === 'overview' && <Overview onOpenDevice={(id) => go('devices', id)} onOpenSecurity={() => go('security')} />}
           {page === 'map' && <NetworkMap />}
           {page === 'devices' && <Devices openId={arg} onOpen={(id) => go('devices', id)} />}
+          {page === 'groups' && <GroupsPage />}
           {page === 'security' && <Security onOpenDevice={(id) => go('devices', id)} />}
           {page === 'queries' && <QueryLog />}
           {page === 'webfilter' && <WebFilter />}
@@ -211,7 +215,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
 
 // Páginas que exigem um papel para alterar algo (o servidor confere de novo).
 const needs: Partial<Record<Page, 'operator' | 'admin'>> = {
-  devices: 'operator', security: 'operator', queries: 'operator', dhcp: 'operator', lists: 'admin', dns: 'admin', webfilter: 'admin',
+  devices: 'operator', groups: 'admin', security: 'operator', queries: 'operator', dhcp: 'operator', lists: 'admin', dns: 'admin', webfilter: 'admin',
 }
 
 function ReadOnlyNote({ page }: { page: Page }) {
@@ -253,6 +257,7 @@ function EnrollMFA({ onLogout }: { onLogout: () => void }) {
 const subtitles: Partial<Record<Page, string>> = {
   overview: t('O que o guardião vê agora'),
   devices: t('Quem está na sua rede, e quem pode atravessar'),
+  groups: t('Regras e horários para vários aparelhos de uma vez'),
   map: t('Com quem cada aparelho fala'),
   security: t('O Gjallarhorn soa quando há perigo'),
   queries: t('Cada pergunta feita ao DNS, ao vivo'),

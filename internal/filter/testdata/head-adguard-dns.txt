@@ -1,0 +1,40 @@
+!
+! Title: AdGuard DNS filter
+! Description: Filter composed of several other filters (AdGuard Base filter, Tracking Protection filter, Mobile ads filter, EasyList, EasyPrivacy, etc) and simplified specifically to be better compatible with DNS-level ad blocking.
+! Homepage: https://github.com/AdguardTeam/AdguardSDNSFilter
+! License: https://github.com/AdguardTeam/AdguardSDNSFilter/blob/master/LICENSE
+! Last modified: 2026-12-05T22:08:46.106Z
+!
+! Compiled by @adguard/hostlist-compiler v2.1.0
+!
+!
+! Source name: AdGuard Base filter ad servers
+! Source: https://adguardteam.github.io/AdguardFilters/BaseFilter/sections/adservers.txt
+!
+!
+! This section contains the list of third-party advertising networks domains.
+! Note, that we only put rules that block full domains here and not URL parts (there's `general_url.txt` for that). Also, it must be domains that are used in a third-party context.
+! The rules with hints are at the end of file.
+!
+! Good: ||doubleclick.net^$third-party
+! Bad: /banner.jpg (should be in general_url.txt)
+! Bad: ||adssubdomain.legitwebsite.com^ (should be in adservers_firstparty.txt)
+!
+!
+!
+||rugosaaidman.click^
+||qzozgfo9qk12z7e.cfd^
+||7ut9n4f4ugecpyk1.rest^
+||rsrgkzgjaoxwo.website^
+||ember-static.xyz^
+||velvetrill.xyz^
+||fernthunder.com^
+||thirstacock.com^
+||gujratiniduli.rest^
+||findyourcouplehere.com^
+||gajukogyxywahu.com^
+||hosthentai.xyz^
+||sivycafybemude.com^
+||fabysuhilisegy.com^
+||adfractal.com^
+||tarqivo.com^

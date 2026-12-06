@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Ellipsis, LockOpen, Search, ShieldBan } from 'lucide-react'
+import { Ban, Ellipsis, LockOpen, Search, ShieldBan, UsersRound } from 'lucide-react'
 import { api } from '../api'
 import type { Device } from '../types'
 import { ago, fmtInt, fmtPct } from '../lib/format'
@@ -11,7 +11,6 @@ import { Button, Card, Input, Segmented, StatusBadge, cx } from '../components/u
 import { useCan } from '../lib/auth'
 import { Radar } from '../components/Radar'
 import { DeviceModal } from './DeviceModal'
-import { GroupsCard } from './Groups'
 import { EmptyArt } from '../components/art'
 import { locale, t } from '../lib/i18n'
 
@@ -106,6 +105,13 @@ export function Devices({ openId, onOpen }: { openId: string | null; onOpen: (id
               { value: 'rules', label: t('Com regras') },
             ]}
           />
+          <a
+            href="#/grupos"
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
+          >
+            <UsersRound className="size-3.5" aria-hidden />
+            {t('Grupos e horários')}
+          </a>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
@@ -197,8 +203,6 @@ export function Devices({ openId, onOpen }: { openId: string | null; onOpen: (id
           )}
         </div>
       </Card>
-
-      <GroupsCard />
 
       <DeviceModal device={open} onClose={() => onOpen(null)} />
     </div>

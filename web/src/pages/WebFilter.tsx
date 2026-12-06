@@ -5,7 +5,7 @@ import type { ComponentType } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bitcoin, Bug, Clapperboard, Dices, ExternalLink, EyeOff, Fish, Gamepad2, Heart, Link2, MessageCircle, Pill, RefreshCw,
-  Router, SearchCheck, Skull, Unplug, Users,
+  Plus, Router, SearchCheck, ShieldAlert, Skull, Unplug, Users,
 } from 'lucide-react'
 import { api } from '../api'
 import type { WebFilterState } from '../types'
@@ -13,6 +13,7 @@ import { ago, fmtInt } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useCan } from '../lib/auth'
 import { Button, Card, ErrorNote, LabeledSwitch, Segmented, StatusBadge, cx } from '../components/ui'
+import { openNewGroup } from './Groups'
 
 export function useWebFilter() {
   return useQuery({ queryKey: ['webfilter'], queryFn: () => api<WebFilterState>('/api/webfilter'), refetchInterval: 20_000 })
@@ -24,7 +25,12 @@ type Icon = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
 export const webCategory: Record<string, { icon: Icon; name: string; desc: string }> = {
   adulto: { icon: EyeOff, name: t('Adulto'), desc: t('Pornografia e conteúdo sexual explícito.') },
   apostas: { icon: Dices, name: t('Apostas'), desc: t('Cassinos, bets e apostas esportivas.') },
-  ameacas: { icon: Bug, name: t('Ameaças'), desc: t('Malware, phishing, C2 e golpes conhecidos (seleção essencial).') },
+  ameacas: { icon: Bug, name: t('Ameaças'), desc: t('Malware, phishing, C2 e golpes conhecidos: HaGeZi, CERT Polska e URLhaus.') },
+  'phishing-extra': {
+    icon: ShieldAlert,
+    name: t('Phishing: reforço (uso pessoal)'),
+    desc: t('Mais sites de phishing (Phishing Army). Algumas fontes dela proíbem uso comercial: não ligue em empresas.'),
+  },
   golpes: { icon: Fish, name: t('Golpes e lojas falsas'), desc: t('Lojas falsas, fraudes e sites enganosos.') },
   pirataria: { icon: Skull, name: t('Pirataria e torrent'), desc: t('Sites de pirataria, IPTV irregular e torrent.') },
   bypass: { icon: Unplug, name: t('VPN, proxy e DNS alternativo'), desc: t('Serviços usados para contornar o filtro: DoH, VPNs, proxies e Tor.') },
@@ -34,7 +40,7 @@ export const webCategory: Record<string, { icon: Icon; name: string; desc: strin
   jogos: { icon: Gamepad2, name: t('Jogos'), desc: t('Jogos online, lojas e plataformas de jogos.') },
   namoro: { icon: Heart, name: t('Namoro'), desc: t('Sites e apps de relacionamento.') },
   drogas: { icon: Pill, name: t('Drogas'), desc: t('Venda e apologia de drogas.') },
-  cripto: { icon: Bitcoin, name: t('Cripto e mineração'), desc: t('Mineração no navegador e golpes com criptomoedas.') },
+  cripto: { icon: Bitcoin, name: t('Mineração de cripto'), desc: t('Mineração de criptomoedas escondida no navegador (cryptojacking).') },
   encurtadores: { icon: Link2, name: t('Encurtadores de link'), desc: t('bit.ly e afins (escondem o destino real do link).') },
 }
 
@@ -116,12 +122,17 @@ export function WebFilter() {
       <Card
         pad={false}
         title={t('Categorias')}
-        subtitle={t('Ligue para bloquear para todos; para um grupo ou um horário, escolha em Dispositivos → Grupos e horários. Só as categorias em uso são baixadas.')}
+        subtitle={t('Ligue para bloquear para todos. Para bloquear só para alguns aparelhos ou em horários, use um grupo. Só as categorias em uso são baixadas.')}
         actions={
           admin ? (
-            <Button size="sm" variant="ghost" icon={<RefreshCw className="size-3.5" />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
-              {t('Atualizar listas')}
-            </Button>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="secondary" icon={<Plus className="size-3.5" />} onClick={() => openNewGroup()}>
+                {t('Criar grupo')}
+              </Button>
+              <Button size="sm" variant="ghost" icon={<RefreshCw className="size-3.5" />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
+                {t('Atualizar listas')}
+              </Button>
+            </div>
           ) : undefined
         }
       >
@@ -161,7 +172,14 @@ export function WebFilter() {
                   )}
                   {used && !c.status.loaded && <span className="text-muted">{t('baixando…')}</span>}
                   {c.status.error && <StatusBadge tone="warning">{t('falha ao baixar')}</StatusBadge>}
+                  {used && (c.status.stale?.length ?? 0) > 0 && <StatusBadge tone="warning">{t('fonte parada')}</StatusBadge>}
                 </div>
+                {used &&
+                  c.status.stale?.map((st) => (
+                    <p key={st.url} className="text-[11px] text-warning">
+                      {t('{fonte} não é atualizada pelo autor desde {data}.', { fonte: st.name, data: new Date(st.since).toLocaleDateString() })}
+                    </p>
+                  ))}
                 {c.status.error && <p className="text-[11px] break-all text-warning">{c.status.error}</p>}
                 <div className="mt-auto flex items-end justify-between gap-2 pt-1">
                   <p className="text-[10px] text-muted">

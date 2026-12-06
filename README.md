@@ -165,20 +165,25 @@ As listas e regras criadas pelo painel ficam no banco e se somam às do arquivo 
 
 ### Filtro web por categorias
 
-Na tela **Filtro web**, cada categoria junta listas públicas gratuitas, bem mantidas e com licença que permite uso comercial:
+Na tela **Filtro web**, cada categoria junta listas públicas gratuitas e bem mantidas (conferidas em 12/2026: todas são atualizadas pelo menos uma vez por dia):
 
 | Categoria | Fonte | Licença |
 |---|---|---|
 | Adulto | HaGeZi NSFW | GPL-3.0 |
 | Apostas | HaGeZi Gambling (medium) | GPL-3.0 |
-| Ameaças | HaGeZi Threat Intelligence (mini) | GPL-3.0 |
+| Ameaças | HaGeZi Threat Intelligence (mini) + CERT Polska + malware-filter URLhaus | GPL-3.0 / uso livre / CC0 |
+| Phishing: reforço (uso pessoal) | Phishing Army | dados de terceiros; inclui OpenPhish, que **proíbe uso comercial** |
 | Golpes e lojas falsas | HaGeZi Fake | GPL-3.0 |
-| Pirataria e torrent | HaGeZi Anti-Piracy + Block List Project Torrent | GPL-3.0 / Unlicense |
+| Pirataria e torrent | HaGeZi Anti-Piracy | GPL-3.0 |
 | VPN, proxy e DNS alternativo | HaGeZi DoH/VPN/Proxy bypass | GPL-3.0 |
-| Redes sociais, Jogos | catálogo interno + UT1 (Universidade de Toulouse) | CC BY-SA 4.0 |
+| Redes sociais | catálogo interno + HaGeZi Social | GPL-3.0 |
+| Jogos | catálogo interno + UT1 (Universidade de Toulouse) | CC BY-SA 4.0 |
 | Mensagens, Vídeo e streaming | catálogo interno | — |
-| Namoro, Encurtadores | UT1 | CC BY-SA 4.0 |
-| Drogas, Cripto e mineração | Block List Project | Unlicense |
+| Namoro, Drogas, Mineração de cripto, Encurtadores | UT1 | CC BY-SA 4.0 |
+
+A UT1 vem direto da universidade (pacotes `.tar.gz` atualizados todo dia); o espelho no GitHub e a Block List Project, usados até a 0.2.1, pararam em 2026.
+
+**Lista parada:** baixar sem erro não basta, porque uma fonte abandonada continua respondendo com o conteúdo congelado. Para cada lista o HeimdallDNS guarda a data em que o autor a atualizou (a data no cabeçalho da lista; senão o `Last-Modified` do servidor; senão a última vez em que o conteúdo mudou). Passados 14 dias sem atualização, a lista aparece como **fonte parada** em Listas e no Filtro web e sai um aviso pelas notificações (uma vez).
 
 Onde a categoria vale:
 - **Para todos:** um clique na tela.
@@ -206,14 +211,14 @@ Limite do filtro por DNS: ele vê o domínio, não a página. Bloqueia o site in
 
 ### Grupos de dispositivos e horários
 
-Em **Dispositivos → Grupos e horários**, crie grupos como Crianças, Visitantes ou Financeiro. Cada grupo tem:
+No menu **Grupos e horários** (ou pelo botão **Criar grupo** no Filtro web e **Novo grupo** na janela de um aparelho), crie grupos como Crianças, Visitantes ou Financeiro. Há modelos prontos (Crianças, Visitantes, Trabalho) para começar, e tudo pode ser mudado antes de salvar. Cada grupo tem:
 - **Regras fixas:** domínios, serviços (`service:tiktok`, `service:social`…) e regex;
 - **Horários:** dias da semana e faixa de horário.
   - A faixa pode passar da meia-noite (22:00 às 07:00).
   - Cada horário tem regras próprias ou **pausa total**, que bloqueia toda a internet menos o que for liberado (ex.: o site da escola em horário de aula).
 - **Listas globais:** aplicadas ou não.
 
-Na janela de cada aparelho, escolha o grupo. A ordem numa consulta:
+Os aparelhos do grupo são marcados no próprio grupo (com busca por nome, IP ou MAC) ou na janela de cada aparelho; cada aparelho fica em um grupo só. A ordem numa consulta:
 1. regras do próprio aparelho;
 2. horários ativos do grupo;
 3. regras do grupo;

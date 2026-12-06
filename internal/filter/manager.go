@@ -50,6 +50,10 @@ type ListStatus struct {
 	Invalid   int       `json:"invalid"`
 	UpdatedAt time.Time `json:"updated_at,omitzero"` // última cópia baixada com sucesso
 	Error     string    `json:"error,omitempty"`
+	// SourceDate: quando a fonte foi atualizada pelo autor (ver Meta.Date);
+	// Stale: parada há mais de StaleAfter, mesmo baixando sem erro.
+	SourceDate time.Time `json:"source_date,omitzero"`
+	Stale      bool      `json:"stale,omitempty"`
 }
 
 type ManagerOptions struct {
@@ -62,6 +66,9 @@ type ManagerOptions struct {
 	// OnListError avisa quando uma lista que baixava passa a falhar (só na
 	// mudança, não a cada tentativa).
 	OnListError func(name, url string, err error)
+	// OnStale avisa quando uma lista passa a ser considerada parada (uma vez,
+	// até ela voltar a ser atualizada).
+	OnStale func(name, url string, since time.Time)
 }
 
 // Manager baixa as listas, guarda uma cópia local e mantém o Matcher atual.
@@ -115,6 +122,7 @@ func (m *Manager) Status() []ListStatus {
 		st := ListStatus{ID: l.ID, Name: l.Name, URL: l.URL, Enabled: l.Enabled, Fixed: l.Fixed, Category: l.Category}
 		if s := m.status[l.key()]; s != nil {
 			st.Rules, st.Invalid, st.UpdatedAt, st.Error = s.Rules, s.Invalid, s.UpdatedAt, s.Error
+			st.SourceDate, st.Stale = s.SourceDate, s.Stale
 		}
 		if !l.Enabled {
 			st.Rules, st.Invalid = 0, 0
@@ -244,7 +252,20 @@ func (m *Manager) rebuild() {
 		case err == nil:
 			s.Rules, s.Invalid, s.UpdatedAt = st.Rules, st.Invalid, mod
 		}
+		var staleNow bool
+		if isRemote(l.URL) {
+			meta := ReadMeta(m.cachePath(l.URL))
+			s.SourceDate = meta.Date()
+			staleNow = meta.Stale(time.Now()) && !s.Stale
+			s.Stale = meta.Stale(time.Now())
+		}
 		m.mu.Unlock()
+		if staleNow {
+			m.log.Warn("lista parada: a fonte não é atualizada há mais de 14 dias", "lista", l.Name, "desde", s.SourceDate.Format(time.DateOnly))
+			if m.opts.OnStale != nil {
+				go m.opts.OnStale(l.Name, l.URL, s.SourceDate)
+			}
+		}
 	}
 	mt := b.Build()
 	m.cur.Store(mt)
@@ -317,7 +338,13 @@ func (m *Manager) download(ctx context.Context, src string) error {
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), dst)
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		return err
+	}
+	if _, err := UpdateMeta(dst, resp, time.Now()); err != nil {
+		m.log.Debug("registro da lista", "erro", err)
+	}
+	return nil
 }
 
 func (m *Manager) cachePath(src string) string {

@@ -7,7 +7,7 @@ import { FlaskConical, Plus, RefreshCw, Trash } from 'lucide-react'
 import { api, qs } from '../api'
 import type { DomainTest, ListStatus, Rules } from '../types'
 import { ago, fmtInt } from '../lib/format'
-import { Button, Card, ErrorNote, Field, Input, Select, StatusBadge, Switch, Textarea } from '../components/ui'
+import { Button, Card, ErrorNote, Field, Input, Select, StatusBadge, Switch, Textarea, cx } from '../components/ui'
 import { useDevices } from './Devices'
 import { t } from '../lib/i18n'
 
@@ -21,6 +21,20 @@ export const listSuggestions = [
     note: t('Malware, phishing, C2 e golpes (gera alertas)'),
     category: 'threat' as const,
   },
+  {
+    name: 'CERT Polska',
+    url: 'https://hole.cert.pl/domains/v2/domains.txt',
+    note: t('Phishing e golpes, CERT nacional da Polônia; atualizada a cada 5 min (gera alertas)'),
+    category: 'threat' as const,
+  },
+  {
+    name: 'malware-filter URLhaus',
+    url: 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh.txt',
+    note: t('Distribuição de malware, do URLhaus/abuse.ch, sem chave (gera alertas)'),
+    category: 'threat' as const,
+  },
+  { name: 'OISD Big', url: 'https://big.oisd.nl/', note: t('Anúncios, rastreadores e malware, poucos falsos positivos') },
+  { name: 'AdGuard DNS filter', url: 'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt', note: t('Anúncios e rastreadores') },
 ]
 
 const lines = (s: string) =>
@@ -123,7 +137,14 @@ function ListsCard() {
                   )}
                 </td>
                 <td className="tabular px-3 py-2.5 text-right text-ink-2">{l.enabled ? fmtInt(l.rules) : '—'}</td>
-                <td className="px-3 py-2.5 text-xs whitespace-nowrap text-ink-2">{l.updated_at ? ago(l.updated_at) : '—'}</td>
+                <td className="px-3 py-2.5 text-xs whitespace-nowrap text-ink-2">
+                  {l.updated_at ? ago(l.updated_at) : '—'}
+                  {l.source_date && (
+                    <span className={cx('block text-[11px]', l.stale ? 'text-warning' : 'text-muted')} title={t('Data em que o autor atualizou a lista pela última vez')}>
+                      {t('fonte: {quando}', { quando: ago(l.source_date) })}
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-2.5">
                   {l.error ? (
                     <span title={l.error}>
@@ -131,6 +152,10 @@ function ListsCard() {
                     </span>
                   ) : !l.enabled ? (
                     <StatusBadge tone="neutral">{t('Desativada')}</StatusBadge>
+                  ) : l.stale ? (
+                    <span title={t('Baixa sem erro, mas o autor não atualiza a lista há mais de 14 dias: pode ter sido abandonada. Considere trocar.')}>
+                      <StatusBadge tone="warning">{t('Fonte parada')}</StatusBadge>
+                    </span>
                   ) : l.updated_at ? (
                     <StatusBadge tone="good">{t('Em uso')}</StatusBadge>
                   ) : (

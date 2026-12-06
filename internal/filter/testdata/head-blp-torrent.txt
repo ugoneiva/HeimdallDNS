@@ -1,0 +1,40 @@
+# Title: Torrent Block List
+# Description: Torrent and P2P sites
+# Homepage: https://github.com/blocklistproject/Lists
+# License: MIT
+# Last modified: 2026-07-06 00:40:32 UTC
+# Format: domains
+# Entries: 2,620
+# URL: 
+#
+# This list is maintained by The Block List Project
+# https://github.com/blocklistproject/Lists
+#
+
+0.arenabg.com
+00-torrnets.com
+0day.ro
+0second.com
+10mbit.com
+123bits.org
+1337.abcvg.info
+1337x.org
+1337x.to
+1337x.unblocked.llc
+1bt.ru
+1nd.hu
+2.tracker.eu.org
+2bbit.com
+2ddl.unblocked.llc
+3.tracker.eu.org
+420project.org
+45rpmtorrents.com
+7track.org
+9.rarbg.com
+9.rarbg.me
+9.rarbg.to
+a-bt.ath.cx
+a.leopard-raws.org
+a.scarywater.net
+a2000a.com
+aaa.army

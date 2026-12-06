@@ -133,6 +133,10 @@ export type ListStatus = {
   invalid: number
   updated_at?: string
   error?: string
+  /** Quando o autor atualizou a fonte pela última vez (data declarada, do servidor ou da última mudança). */
+  source_date?: string
+  /** Parada há mais de 14 dias, mesmo baixando sem erro. */
+  stale?: boolean
 }
 
 export type Rules = {
@@ -528,7 +532,7 @@ export type WebCategory = {
   rules?: string[]
   global: boolean
   groups: string[]
-  status: { loaded: boolean; rules: number; updated_at?: string; error?: string }
+  status: { loaded: boolean; rules: number; updated_at?: string; error?: string; stale?: { name: string; url: string; since: string }[] }
 }
 export type WebFilterState = {
   settings: { global: string[]; safesearch: boolean; youtube: string }

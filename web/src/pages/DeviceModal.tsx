@@ -3,14 +3,14 @@
 
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, Globe, Lock, LockOpen, Trash } from 'lucide-react'
+import { Ban, Globe, Lock, LockOpen, Plus, Trash } from 'lucide-react'
 import { api, qs } from '../api'
 import type { ADComputer, Device, Ranked, Service, Summary } from '../types'
 import { ago, fmtDateTime, fmtInt, fmtPct, modeLabel } from '../lib/format'
 import { Button, ErrorNote, Field, Input, Modal, Segmented, Select, StatusBadge, Switch, Textarea, cx } from '../components/ui'
 import { RankList } from '../components/charts'
 import { RoamingTab } from './RoamingTab'
-import { useGroups } from './Groups'
+import { openNewGroup, useGroups } from './Groups'
 import { useADInfo } from './ActiveDirectory'
 import { t } from '../lib/i18n'
 import { useCan } from '../lib/auth'
@@ -294,6 +294,7 @@ function RulesTab({ d }: { d: Device }) {
   const [useGlobal, setUseGlobal] = useState(!d.settings.skip_global_lists)
   const [group, setGroup] = useState(d.settings.group ?? '')
   const groupsQ = useGroups()
+  const isAdmin = useCan('admin')
   const denyList = lines(deny)
   const toggleService = (rule: string) =>
     setDeny(denyList.includes(rule) ? denyList.filter((r) => r !== rule).join('\n') : [...denyList, rule].join('\n'))
@@ -310,13 +311,20 @@ function RulesTab({ d }: { d: Device }) {
       }}
     >
       <Field label={t('Grupo')} hint={t('As regras e os horários do grupo valem depois das regras deste aparelho.')}>
-        <Select
-          label={t('Grupo')}
-          value={group}
-          onChange={setGroup}
-          className="w-full"
-          options={[{ value: '', label: t('Nenhum') }, ...(groupsQ.data ?? []).map((g) => ({ value: g.id, label: g.name }))]}
-        />
+        <div className="flex gap-2">
+          <Select
+            label={t('Grupo')}
+            value={group}
+            onChange={setGroup}
+            className="w-full"
+            options={[{ value: '', label: t('Nenhum') }, ...(groupsQ.data ?? []).map((g) => ({ value: g.id, label: g.name }))]}
+          />
+          {isAdmin && (
+            <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => openNewGroup({ members: [d.id], onCreated: (id) => id && setGroup(id) })}>
+              {t('Novo grupo')}
+            </Button>
+          )}
+        </div>
       </Field>
       <div>
         <p className="mb-2 text-xs font-medium text-ink-2">{t('Bloquear serviços neste dispositivo')}</p>
