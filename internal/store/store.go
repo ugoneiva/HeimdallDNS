@@ -183,6 +183,28 @@ var migrations = []string{
 	ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN method TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0;`,
+
+	// Pedidos de liberação feitos pela página "Por que fui bloqueado?".
+	`CREATE TABLE unblock_requests (
+		id          INTEGER PRIMARY KEY,
+		created     INTEGER NOT NULL,
+		client_id   TEXT NOT NULL DEFAULT '',
+		client_ip   TEXT NOT NULL,
+		client_name TEXT NOT NULL DEFAULT '',
+		domain      TEXT NOT NULL,
+		reason      TEXT NOT NULL DEFAULT '', -- por que estava bloqueado (no momento do pedido)
+		note        TEXT NOT NULL DEFAULT '', -- recado de quem pediu
+		status      TEXT NOT NULL DEFAULT 'pending', -- pending, approved ou denied
+		scope       TEXT NOT NULL DEFAULT '',        -- approved: client ou all
+		decided     INTEGER NOT NULL DEFAULT 0,
+		decided_by  TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX unblock_requests_status ON unblock_requests(status, created);
+	CREATE INDEX unblock_requests_ip ON unblock_requests(client_ip, created);`,
+
+	// Categoria do bloqueio no histórico (ameaça, filtro web, recém-registrado…):
+	// a página de bloqueio explica o motivo de cada um.
+	`ALTER TABLE queries ADD COLUMN category TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {

@@ -201,6 +201,17 @@ log:
   level: info      # debug, info, warn, error
   queries: false   # registra cada consulta no log
 
+# Página "Por que fui bloqueado?": qualquer aparelho da rede abre
+# http://<IP do servidor>/ (sem login) e vê os próprios bloqueios recentes, o
+# motivo de cada um e um botão para pedir a liberação ao administrador.
+# redirect_http faz o bloqueio responder com o IP deste servidor: sites http
+# abrem a página direto (sites https continuam só com o erro do navegador).
+# Os dois também podem ser trocados no painel. listen "" desliga a página.
+block_page:
+  listen: ":80"
+  enabled: true
+  redirect_http: false
+
 # Aviso de versão nova: consulta a última versão publicada no GitHub do
 # projeto a cada 12 h (só a versão em uso vai no pedido). false desliga.
 updates:

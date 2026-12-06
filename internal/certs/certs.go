@@ -143,6 +143,13 @@ type Options struct {
 	SkipTXTCheck  bool
 }
 
+// HTTP01Responder publica respostas do desafio HTTP-01 num servidor que já
+// ouve na porta 80.
+type HTTP01Responder interface {
+	SetHTTP01(path, value string)
+	DeleteHTTP01(path string)
+}
+
 // Manager guarda o certificado em uso e cuida da renovação.
 type Manager struct {
 	opts     Options
@@ -156,6 +163,21 @@ type Manager struct {
 	status  Status
 	warned  time.Time
 	running atomic.Bool
+	// http01 já atende a porta 80 (a página de bloqueio): a resposta do
+	// desafio vai por ela, sem abrir outro servidor.
+	http01 atomic.Pointer[http01Box]
+}
+
+type http01Box struct{ r HTTP01Responder }
+
+// SetHTTP01 passa a responder o desafio HTTP-01 pelo servidor dado (nil
+// volta a abrir a porta só durante a emissão).
+func (m *Manager) SetHTTP01(r HTTP01Responder) {
+	if r == nil {
+		m.http01.Store(nil)
+		return
+	}
+	m.http01.Store(&http01Box{r})
 }
 
 func New(opts Options) *Manager {

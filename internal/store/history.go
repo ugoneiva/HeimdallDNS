@@ -21,15 +21,15 @@ func (s *Store) InsertQueries(es []querylog.Entry) error {
 		return err
 	}
 	defer tx.Rollback()
-	st, err := tx.Prepare(`INSERT INTO queries (ts, client_ip, client_id, name, qtype, status, rcode, rule, upstream, duration_us)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	st, err := tx.Prepare(`INSERT INTO queries (ts, client_ip, client_id, name, qtype, status, rcode, rule, upstream, duration_us, category)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 	for _, e := range es {
 		if _, err := st.Exec(e.Time.UnixMilli(), e.ClientIP, e.ClientID, e.Name, e.Type, e.Status, e.Rcode,
-			e.Rule, e.Upstream, int64(e.DurationMS*1000)); err != nil {
+			e.Rule, e.Upstream, int64(e.DurationMS*1000), e.Category); err != nil {
 			return err
 		}
 	}
@@ -137,7 +137,7 @@ func (s *Store) History(q HistoryQuery) ([]querylog.Entry, error) {
 		where, args = append(where, `name LIKE ? ESCAPE '\'`), append(args, "%"+escapeLike(strings.ToLower(q.Search))+"%")
 	}
 	limit := min(max(q.Limit, 1), 1000)
-	rows, err := s.db.Query(`SELECT id, ts, client_ip, client_id, name, qtype, status, rcode, rule, upstream, duration_us
+	rows, err := s.db.Query(`SELECT id, ts, client_ip, client_id, name, qtype, status, rcode, rule, upstream, duration_us, category
 		FROM queries WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ func (s *Store) History(q HistoryQuery) ([]querylog.Entry, error) {
 			ts, us int64
 		)
 		if err := rows.Scan(&e.ID, &ts, &e.ClientIP, &e.ClientID, &e.Name, &e.Type, &e.Status, &e.Rcode,
-			&e.Rule, &e.Upstream, &us); err != nil {
+			&e.Rule, &e.Upstream, &us, &e.Category); err != nil {
 			return nil, err
 		}
 		e.Time, e.DurationMS = time.UnixMilli(ts), float64(us)/1000

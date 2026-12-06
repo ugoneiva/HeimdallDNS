@@ -226,6 +226,31 @@ Os aparelhos do grupo são marcados no próprio grupo (com busca por nome, IP ou
 
 O log mostra a regra que decidiu (ex.: `horário noite: service:tiktok`). Os horários seguem o fuso do servidor e valem na hora, sem reiniciar.
 
+### Página "Por que fui bloqueado?"
+
+Qualquer aparelho da rede abre `http://<IP do servidor>/` (porta 80, sem login) e vê:
+
+- os próprios bloqueios das últimas 24 h, com o motivo em linguagem simples: propaganda e rastreamento, ameaça, categoria do filtro web, regra do grupo ou do horário, regra do administrador, site recém-registrado ou aparelho isolado;
+- um campo para testar qualquer endereço;
+- um botão **Pedir liberação**, com recado opcional. O pedido chega pela notificação "Pedidos de liberação" (Telegram, Teams, e-mail ou webhook). No painel, em **Pedidos de liberação**, o administrador ou o operador libera só para aquele aparelho, libera para todos ou recusa.
+
+A página responde só às redes que podem usar o DNS. Cada aparelho vê apenas os próprios bloqueios. São no máximo 5 pedidos por hora por aparelho, e pedidos vindos de outro site são recusados.
+
+**Redirecionamento HTTP** (opcional, desligado por padrão): o bloqueio passa a responder com o IP do servidor em vez de `0.0.0.0`.
+
+- Um site **http** bloqueado abre a página direto, explicando o motivo.
+- Em sites **https** o navegador continua mostrando o próprio erro, porque não aceita o certificado de outro nome. Por isso vale divulgar o endereço da página; um registro local como `heimdall.lan` ajuda.
+- Domínios-sinal e bloqueios por proteção contra rebinding nunca são redirecionados.
+
+```yaml
+block_page:
+  listen: ":80"        # "" desliga
+  enabled: true
+  redirect_http: false
+```
+
+`enabled`, `redirect_http` e um recado para a página também se trocam no painel. Com a página no ar, o certificado Let's Encrypt (validação HTTP-01) usa a mesma porta 80.
+
 ### Segurança
 
 | Detecção | Como funciona | Gravidade |

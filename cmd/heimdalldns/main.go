@@ -524,6 +524,8 @@ func runServer() error {
 		return err
 	}
 
+	bp, bpSrv := startBlockPage(cfg, db, srv, cm, log.With("componente", "pagina-bloqueio"))
+
 	haDeps, err := newHA(ctx, cfg, db, flt, sec, reg, srv, ups, wf, fwd, nt, local, log.With("componente", "ha"))
 	if err != nil {
 		return err
@@ -570,6 +572,7 @@ func runServer() error {
 				Server: srv, Cache: dnsCache, Upstream: ups, Filter: flt, Clients: reg,
 				Store: db, Log: qlog, Security: sec, NRD: nrdCheck, UI: webui.FS(), Secure: tls, DHCP: dhcpSrv,
 				HA: haDeps, AD: adClient, Audit: auditExp, WebFilter: wf, Forward: fwd, Notify: nt, Reports: reports, Certs: cm, Updates: upd,
+				BlockPage: bp,
 				DNSTLS: len(cfg.DNS.DoTListen) > 0 || cfg.DNS.DoHListen != "",
 				ADLogin: api.ADLogin{Enabled: cfg.AD.Login.Enabled, AdminGroups: cfg.AD.Login.AdminGroups,
 					OperatorGroups: cfg.AD.Login.OperatorGroups, ViewerGroups: cfg.AD.Login.ViewerGroups, RequireMFA: cfg.AD.Login.RequireMFA},
@@ -619,6 +622,9 @@ func runServer() error {
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			if httpSrv != nil {
 				_ = httpSrv.Shutdown(sctx)
+			}
+			if bpSrv != nil {
+				_ = bpSrv.Shutdown(sctx)
 			}
 			srv.Shutdown(sctx)
 			cancel()

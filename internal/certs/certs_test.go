@@ -222,6 +222,28 @@ func TestPebble(t *testing.T) {
 	if !m.ForPanel() || m.ForDNS() {
 		t.Error("uso no painel/DNS")
 	}
+	// HTTP-01 por um servidor que já ocupa a porta (a página de bloqueio): o
+	// gerenciador não abre a porta de novo, só publica a resposta nele.
+	page := &pageResponder{resp: map[string]string{}}
+	pln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", httpPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	psrv := &http.Server{Handler: page}
+	go psrv.Serve(pln)
+	m.SetHTTP01(page)
+	if err := m.Issue(t.Context()); err != nil {
+		t.Fatalf("HTTP-01 pela página: %v\n%s\npebble: %s", err, strings.Join(m.Status().Log, "\n"), out.String())
+	}
+	psrv.Close()
+	m.SetHTTP01(nil)
+	if page.served == 0 || len(page.resp) != 0 {
+		t.Errorf("página: respondeu %d desafios, sobraram %d", page.served, len(page.resp))
+	}
+	if !strings.Contains(strings.Join(m.Status().Log, "\n"), "página de bloqueio") {
+		t.Error("o log da emissão deveria dizer que usou a porta da página")
+	}
+
 	// A configuração TLS embrulhada entrega o certificado novo pelo nome.
 	wrapped := m.Wrap(nil, m.ForPanel)
 	c, err := wrapped.GetCertificate(&tls.ClientHelloInfo{ServerName: "heimdall.exemplo.com.br"})
@@ -256,7 +278,7 @@ func TestPebble(t *testing.T) {
 	if m2.Certificate() == nil {
 		t.Error("não carregou do disco")
 	}
-	if len(events) != 3 || !strings.HasPrefix(events[0], "true") || !strings.HasPrefix(events[2], "false") {
+	if len(events) != 4 || !strings.HasPrefix(events[0], "true") || !strings.HasPrefix(events[3], "false") {
 		t.Errorf("eventos = %v", events)
 	}
 	_ = io.Discard
@@ -296,4 +318,27 @@ func TestRenewalCheck(t *testing.T) {
 			t.Errorf("validade %v: renova %v antes, quero %v", tc.life, got, tc.want)
 		}
 	}
+}
+
+// pageResponder faz o papel da página de bloqueio na porta 80.
+type pageResponder struct {
+	mu     sync.Mutex
+	resp   map[string]string
+	served int
+}
+
+func (p *pageResponder) SetHTTP01(path, v string) { p.mu.Lock(); p.resp[path] = v; p.mu.Unlock() }
+func (p *pageResponder) DeleteHTTP01(path string) { p.mu.Lock(); delete(p.resp, path); p.mu.Unlock() }
+func (p *pageResponder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	v, ok := p.resp[r.URL.Path]
+	if ok {
+		p.served++
+	}
+	p.mu.Unlock()
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	io.WriteString(w, v)
 }

@@ -264,6 +264,22 @@ func (a *api) testDomain(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("informe name"))
 		return
 	}
+	var c *clients.Client
+	if ref := r.URL.Query().Get("client"); ref != "" {
+		var err error
+		if c, err = a.Clients.Find(ref); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, a.explain(name, c))
+}
+
+// explain diz o que acontece com o nome, para todos (c nil) ou para um
+// aparelho: verdict (allowed, blocked ou isolated), rule, source (client,
+// global, nrd ou webfilter) e detalhes. Usado pelo teste do painel e pela
+// página de bloqueio.
+func (a *api) explain(name string, c *clients.Client) map[string]any {
 	out := map[string]any{"name": name}
 	verdict, rule, source := "allowed", "", ""
 
@@ -272,12 +288,7 @@ func (a *api) testDomain(w http.ResponseWriter, r *http.Request) {
 	useGlobal := true
 	var pol *clients.Policy
 
-	if ref := r.URL.Query().Get("client"); ref != "" {
-		c, err := a.Clients.Find(ref)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	if c != nil {
 		p := c.Policy()
 		pol = p
 		res := p.Match(name)
@@ -337,5 +348,5 @@ func (a *api) testDomain(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out["verdict"], out["rule"], out["source"] = verdict, rule, source
-	writeJSON(w, http.StatusOK, out)
+	return out
 }

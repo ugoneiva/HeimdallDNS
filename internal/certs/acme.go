@@ -79,6 +79,17 @@ func (m *Manager) issue(ctx context.Context, s Settings) error {
 		name := authz.Identifier.Value
 		switch want {
 		case "http-01":
+			if box := m.http01.Load(); box != nil {
+				path := cl.HTTP01ChallengePath(chal.Token)
+				resp, err := cl.HTTP01ChallengeResponse(chal.Token)
+				if err != nil {
+					return err
+				}
+				box.r.SetHTTP01(path, resp)
+				cleanup = append(cleanup, func() { box.r.DeleteHTTP01(path) })
+				m.step("validação respondida pela porta 80 da página de bloqueio")
+				break
+			}
 			if httpSrv == nil {
 				httpSrv, err = startChallengeServer(m.opts.HTTPAddr)
 				if err != nil {

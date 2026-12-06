@@ -112,7 +112,7 @@ var adminOnly = []string{"/api/users", "/api/tokens", "/api/backup", "/api/backu
 
 // Alterações liberadas ao operador: operar aparelhos, alertas e reservas.
 var operatorWrites = []string{"/api/clients/", "/api/security/events/", "/api/security/ignore", "/api/rules/quick",
-	"/api/lists/refresh", "/api/dhcp/reservations"}
+	"/api/lists/refresh", "/api/dhcp/reservations", "/api/unblock-requests/"}
 
 func hasPrefix(path string, prefixes []string) bool {
 	for _, p := range prefixes {

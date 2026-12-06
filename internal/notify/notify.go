@@ -26,11 +26,12 @@ const (
 	EventUpstream  = "upstream"  // upstreams fora do ar e de volta
 	EventSystem    = "system"    // backup, listas e outras falhas do serviço
 	EventReport    = "report"    // relatório periódico
+	EventUnblock   = "unblock"   // pedido de liberação feito na página de bloqueio
 	EventTest      = "test"      // botão "testar" do painel
 )
 
 // Events lista os tipos na ordem do painel (teste fica de fora).
-var Events = []string{EventSecurity, EventIsolation, EventUpstream, EventSystem, EventReport}
+var Events = []string{EventSecurity, EventIsolation, EventUpstream, EventSystem, EventReport, EventUnblock}
 
 // Gravidades, as mesmas dos alertas de segurança.
 const (

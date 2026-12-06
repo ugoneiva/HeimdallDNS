@@ -148,6 +148,7 @@ type Server struct {
 
 	localTab atomic.Pointer[Local]
 	protect  atomic.Pointer[Protection] // nil = proteções desligadas
+	redirect atomic.Bool                // bloqueio aponta para a página do HeimdallDNS
 	limiter  *rateLimiter
 
 	total, forwarded, cached, blocked, isolated, local, refused, errs atomic.Uint64
@@ -246,12 +247,13 @@ func (s *Server) Counters() Counters {
 // origin diz quem pergunta e por qual transporte.
 type origin struct {
 	client netip.Addr
-	proto  string // udp, tcp, dot ou doh
-	token  string // token de acesso do aparelho (DoT por SNI, DoH pelo caminho)
+	proto  string     // udp, tcp, dot ou doh
+	token  string     // token de acesso do aparelho (DoT por SNI, DoH pelo caminho)
+	local  netip.Addr // endereço deste servidor em que a consulta chegou (se conhecido)
 }
 
 func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
-	o := origin{client: addrOf(w.RemoteAddr()), proto: "udp"}
+	o := origin{client: addrOf(w.RemoteAddr()), local: addrOf(w.LocalAddr()), proto: "udp"}
 	if _, ok := w.RemoteAddr().(*net.TCPAddr); ok {
 		o.proto = "tcp"
 	}
@@ -318,6 +320,11 @@ func (s *Server) answer(r *dns.Msg, o origin) *dns.Msg {
 		}
 	}
 	resp := s.handle(r, &ev, cl.Policy(), trusted, limited)
+	if resp != nil && s.redirect.Load() && redirectable(&ev, r) {
+		if m := s.redirectAnswer(r, o); m != nil {
+			resp = m
+		}
+	}
 	if resp != nil {
 		s.finalize(r, resp, o.proto)
 		ev.Rcode = dns.RcodeToString[resp.Rcode]
@@ -696,6 +703,10 @@ func (s *Server) finalize(r, m *dns.Msg, proto string) {
 	m.Compress = true
 	m.Truncate(size)
 }
+
+// Allowed diz se o endereço está nas redes que podem usar o DNS (a página de
+// bloqueio segue a mesma regra).
+func (s *Server) Allowed(a netip.Addr) bool { return s.allowed(a.Unmap()) || s.allowed(a) }
 
 func (s *Server) allowed(a netip.Addr) bool {
 	if !a.IsValid() {

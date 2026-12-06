@@ -42,6 +42,7 @@ export const eventLabel: Record<string, string> = {
   upstream: t('Upstreams fora do ar'),
   system: t('Falhas do serviço (backup, listas)'),
   report: t('Relatório periódico'),
+  unblock: t('Pedidos de liberação (página de bloqueio)'),
 }
 
 const sevOptions = [

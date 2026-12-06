@@ -64,6 +64,7 @@ type Deps struct {
 	Reports   *report.Scheduler  // relatório periódico em PDF
 	Certs     *certs.Manager     // certificado HTTPS pelo Let's Encrypt
 	Updates   *updates.Checker   // aviso de versão nova (nil = desligado)
+	BlockPage *BlockPage         // página "Por que fui bloqueado?" (nil = desligada)
 	// Atualização pelo painel (vazios = os caminhos do pacote; os testes trocam).
 	UpdateDir       string
 	UpdateSupported func() (bool, string)
@@ -127,6 +128,9 @@ func build(d Deps) (*api, http.Handler) {
 	if d.Console != nil {
 		return a, a.consoleRoutes()
 	}
+	if d.BlockPage != nil {
+		d.BlockPage.api.Store(a)
+	}
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/status", a.status)
@@ -149,6 +153,7 @@ func build(d Deps) (*api, http.Handler) {
 	a.forwardRoutes(api)
 	a.protectionRoutes(api)
 	a.updateRoutes(api)
+	a.blockPageRoutes(api)
 	a.notifyRoutes(api)
 	a.reportRoutes(api)
 	a.certRoutes(api)

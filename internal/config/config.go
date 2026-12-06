@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"strings"
@@ -50,6 +51,7 @@ type Config struct {
 	DataDir      string              `yaml:"data_dir"`
 	Log          Log                 `yaml:"log"`
 	Updates      Updates             `yaml:"updates"`
+	BlockPage    BlockPage           `yaml:"block_page"`
 }
 
 type DNS struct {
@@ -261,6 +263,15 @@ type Log struct {
 	Queries bool   `yaml:"queries"` // registra cada consulta no log
 }
 
+// BlockPage é a página "Por que fui bloqueado?" (HTTP, sem login, só na
+// rede local) e o redirecionamento dos bloqueios para ela. Enabled e
+// RedirectHTTP também são editáveis no painel.
+type BlockPage struct {
+	Listen       string `yaml:"listen"`        // "" desliga; padrão ":80"
+	Enabled      bool   `yaml:"enabled"`       // página e pedidos de liberação
+	RedirectHTTP bool   `yaml:"redirect_http"` // bloqueio responde com o IP do servidor (sites http mostram a página)
+}
+
 // Updates é o aviso de versão nova (consulta a última versão publicada).
 type Updates struct {
 	Check    bool          `yaml:"check"`    // false desliga a consulta
@@ -329,11 +340,12 @@ func Default() *Config {
 			Retention:      7 * 24 * time.Hour,
 			StatsRetention: 90 * 24 * time.Hour,
 		},
-		Backup:  Backup{Interval: 24 * time.Hour, Keep: 7},
-		AD:      AD{Login: ADLogin{RequireMFA: true}},
-		DataDir: "/var/lib/heimdalldns",
-		Log:     Log{Level: "info"},
-		Updates: Updates{Check: true, Interval: 12 * time.Hour},
+		Backup:    Backup{Interval: 24 * time.Hour, Keep: 7},
+		AD:        AD{Login: ADLogin{RequireMFA: true}},
+		DataDir:   "/var/lib/heimdalldns",
+		Log:       Log{Level: "info"},
+		Updates:   Updates{Check: true, Interval: 12 * time.Hour},
+		BlockPage: BlockPage{Listen: ":80", Enabled: true},
 	}
 }
 
@@ -374,6 +386,11 @@ func (c *Config) Validate() error {
 	}
 	if len(c.DNS.Listen) == 0 {
 		errs = append(errs, errors.New("dns.listen: informe ao menos um endereço"))
+	}
+	if c.BlockPage.Listen != "" {
+		if _, _, err := net.SplitHostPort(c.BlockPage.Listen); err != nil {
+			errs = append(errs, fmt.Errorf("block_page.listen %q: use host:porta (ex.: \":80\")", c.BlockPage.Listen))
+		}
 	}
 	switch c.DNS.BlockMode {
 	case BlockNull, BlockNXDomain, BlockRefused, BlockDrop:

@@ -3,7 +3,7 @@
 
 import { useEffect, useState, type ComponentType } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BellRing, BookUser, LockKeyhole, ShieldHalf, Gauge, Globe, Waypoints, ListFilter, Network, Radar as RadarIcon, ScrollText, Settings as SettingsIcon, UsersRound } from 'lucide-react'
+import { BellRing, BookUser, LockKeyhole, LockOpen, ShieldHalf, Gauge, Globe, Waypoints, ListFilter, Network, Radar as RadarIcon, ScrollText, Settings as SettingsIcon, UsersRound } from 'lucide-react'
 import { api, authEvents } from './api'
 import type { AuthState } from './types'
 import { cx } from './components/ui'
@@ -30,12 +30,13 @@ import { NetworkMap } from './pages/NetworkMap'
 import { WebFilter } from './pages/WebFilter'
 import { Notifications } from './pages/Notifications'
 import { Certificate } from './pages/Certificate'
+import { UnblockPage, useUnblockPending } from './pages/Unblock'
 import { MFACard } from './pages/Settings'
 import { PasskeysCard } from './pages/Account'
 import { roleLabel, useAuth, useCan } from './lib/auth'
 import { t } from './lib/i18n'
 
-type Page = 'overview' | 'devices' | 'groups' | 'map' | 'webfilter' | 'security' | 'queries' | 'lists' | 'dns' | 'dhcp' | 'ad' | 'notify' | 'cert' | 'settings'
+type Page = 'overview' | 'devices' | 'groups' | 'map' | 'webfilter' | 'unblock' | 'security' | 'queries' | 'lists' | 'dns' | 'dhcp' | 'ad' | 'notify' | 'cert' | 'settings'
 
 const nav: { page: Page; path: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { page: 'overview', path: '', label: t('Visão geral'), icon: Gauge },
@@ -45,6 +46,7 @@ const nav: { page: Page; path: string; label: string; icon: ComponentType<{ clas
   { page: 'security', path: 'seguranca', label: t('Segurança'), icon: HornIcon },
   { page: 'queries', path: 'consultas', label: t('Consultas'), icon: ScrollText },
   { page: 'webfilter', path: 'filtro-web', label: t('Filtro web'), icon: ShieldHalf },
+  { page: 'unblock', path: 'liberacoes', label: t('Pedidos de liberação'), icon: LockOpen },
   { page: 'lists', path: 'listas', label: t('Listas e regras'), icon: ListFilter },
   { page: 'dns', path: 'dns', label: t('DNS'), icon: Globe },
   { page: 'dhcp', path: 'dhcp', label: t('DHCP'), icon: Network },
@@ -133,6 +135,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
   const dhcpOn = useDHCP().data?.enabled ?? false
   const adOn = !!useADInfo().data
   const isAdmin = useCan('admin')
+  const pendingUnblock = useUnblockPending()
   const items = nav.filter((n) => (n.page !== 'dhcp' || dhcpOn) && (n.page !== 'ad' || adOn) && ((n.page !== 'notify' && n.page !== 'cert') || isAdmin))
 
   return (
@@ -162,6 +165,14 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
               >
                 <Icon className={cx('size-4', n.page === 'security' && urgent && 'text-critical')} />
                 {n.label}
+                {n.page === 'unblock' && pendingUnblock > 0 && (
+                  <span
+                    className="ml-auto rounded-full bg-accent px-1.5 text-[10px] leading-4 font-semibold text-white"
+                    aria-label={t('{n} pedidos aguardando', { n: pendingUnblock })}
+                  >
+                    {pendingUnblock > 99 ? '99+' : pendingUnblock}
+                  </span>
+                )}
                 {n.page === 'security' && openAlerts > 0 && (
                   <span
                     className={cx(
@@ -199,6 +210,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
           {page === 'security' && <Security onOpenDevice={(id) => go('devices', id)} />}
           {page === 'queries' && <QueryLog />}
           {page === 'webfilter' && <WebFilter />}
+          {page === 'unblock' && <UnblockPage />}
           {page === 'lists' && <Lists />}
           {page === 'dns' && <DNS />}
           {page === 'dhcp' && <DHCP onOpenDevice={(id) => go('devices', id)} />}
@@ -215,7 +227,7 @@ function Shell({ version, onLogout }: { version: string; onLogout: () => void })
 
 // Páginas que exigem um papel para alterar algo (o servidor confere de novo).
 const needs: Partial<Record<Page, 'operator' | 'admin'>> = {
-  devices: 'operator', groups: 'admin', security: 'operator', queries: 'operator', dhcp: 'operator', lists: 'admin', dns: 'admin', webfilter: 'admin',
+  devices: 'operator', groups: 'admin', security: 'operator', queries: 'operator', dhcp: 'operator', lists: 'admin', dns: 'admin', webfilter: 'admin', unblock: 'operator',
 }
 
 function ReadOnlyNote({ page }: { page: Page }) {
@@ -262,6 +274,7 @@ const subtitles: Partial<Record<Page, string>> = {
   security: t('O Gjallarhorn soa quando há perigo'),
   queries: t('Cada pergunta feita ao DNS, ao vivo'),
   webfilter: t('Categorias que não atravessam a Bifröst'),
+  unblock: t('Quem foi barrado na ponte e pede passagem'),
   lists: t('O que não atravessa a ponte'),
   dns: t('A saída pela Bifröst e os nomes da sua rede'),
   dhcp: t('Endereços entregues aos aparelhos'),
